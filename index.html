@@ -3,67 +3,148 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>ved1beta — portfolio</title>
-<meta name="theme-color" content="#f7f7f4" />
-<script src="theme.js"></script>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&family=JetBrains+Mono:wght@400;500&family=Instrument+Serif&display=swap" rel="stylesheet">
+<title>Ved — systems engineer</title>
+<meta name="description" content="Ved (ved1beta). Systems engineer at Axolotl AI: distributed training, quantization, inference." />
+<meta name="theme-color" content="#ffffff" />
 <style>
-  :root{
-    --bg: #0a0a0a;
-    --surface: #121212;
-    --border: #1f1f1f;
-    --fg: #e8e8e3;
-    --fg-dim: #b8b8b3;
-    --muted: #6a6a66;
-    --faint: #444;
-    --dot: #2a2a2a;
-    --panel: #0d0d0d;
-    --overlay: rgba(0,0,0,0.6);
-    --accent: #a3e635;
-    --sans: "Inter", ui-sans-serif, system-ui, sans-serif;
-    --mono: "JetBrains Mono", ui-monospace, monospace;
-    --serif: "Instrument Serif", Georgia, serif;
+  :root {
+    --fg: #0d0d0d; --body: #262626; --muted: #6b6b6b; --border: #e4e4e4;
+    --accent: #ff4f00; --tint: #fff3ec;
+    --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Helvetica, Arial, sans-serif;
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
   }
-  :root[data-theme="light"]{
-    --bg: #f7f7f4;
-    --surface: #ffffff;
-    --border: #e3e3dc;
-    --fg: #161615;
-    --fg-dim: #44443f;
-    --muted: #7b7b74;
-    --faint: #c9c9c2;
-    --dot: #d9d9d2;
-    --panel: #ffffff;
-    --overlay: rgba(247,247,244,0.7);
-    --accent: #4d7c0f;
-  }
-  html { transition: background 160ms ease, color 160ms ease; }
-  html, body { margin:0; padding:0; background:var(--bg); color:var(--fg); font-family:var(--sans); height:100%; }
-  #root { height: 100vh; }
   * { box-sizing: border-box; }
-  a { color: inherit; }
-  ::selection { background: color-mix(in oklab, var(--accent) 35%, transparent); color: var(--fg); }
-  @keyframes fadein { from { opacity: 0; transform: translateY(4px);} to { opacity: 1; transform: none; } }
-  .pr-row:hover { background: color-mix(in oklab, var(--accent) 8%, transparent) !important; color: var(--fg) !important; }
-  .project-card:hover { background: color-mix(in oklab, var(--accent) 5%, transparent); border-color: color-mix(in oklab, var(--accent) 35%, var(--border)) !important; }
-  .readme-card:hover { background: color-mix(in oklab, var(--accent) 6%, transparent); border-color: color-mix(in oklab, var(--accent) 35%, var(--border)) !important; }
-  em { font-style: italic; }
+  html, body { margin: 0; background: #fff; color: var(--fg); font-family: var(--sans); -webkit-font-smoothing: antialiased; }
+  body { max-width: 700px; margin: 0 auto; padding: 80px 24px 96px; font-size: 16px; line-height: 1.6; }
+  html { border-top: 4px solid var(--accent); }
+  a { color: var(--fg); text-decoration: none; border-bottom: 1.5px solid var(--accent); transition: color .12s, background .12s; }
+  a:hover { color: var(--accent); }
+  ::selection { background: var(--accent); color: #fff; }
+
+  header { display: flex; gap: 20px; align-items: center; }
+  header img { width: 64px; height: 64px; border-radius: 999px; object-fit: cover; filter: grayscale(1) contrast(1.1); }
+  header h1 { font-size: 40px; font-weight: 800; margin: 0; letter-spacing: -1.4px; line-height: 1; }
+  header h1 span { color: var(--accent); }
+  header .handle { font-family: var(--mono); font-size: 13px; color: var(--muted); margin-top: 6px; }
+  .intro { margin: 28px 0 0; font-size: 19px; line-height: 1.5; color: var(--fg); font-weight: 450; }
+  .intro b { font-weight: 700; }
+  .links { margin-top: 18px; display: flex; gap: 20px; flex-wrap: wrap; font-family: var(--mono); font-size: 13.5px; }
+  .now { margin-top: 28px; display: flex; gap: 10px; align-items: baseline; font-size: 14.5px; color: var(--body); background: var(--tint); border-left: 3px solid var(--accent); padding: 10px 14px; }
+  .now .k { font-family: var(--mono); font-size: 11.5px; font-weight: 700; color: var(--accent); text-transform: uppercase; letter-spacing: 1px; white-space: nowrap; }
+  .pulse { display: inline-block; width: 7px; height: 7px; border-radius: 99px; background: var(--accent); margin-right: 6px; animation: pulse 1.8s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .25; } }
+
+  section { margin-top: 64px; }
+  h2 { display: flex; align-items: center; gap: 10px; font-family: var(--mono); font-size: 12.5px; font-weight: 700; color: var(--fg); text-transform: uppercase; letter-spacing: 1.2px; margin: 0 0 22px; }
+  h2::after { content: ""; flex: 1; height: 1.5px; background: var(--fg); }
+
+  .item { margin: 0 0 26px; }
+  .item .top { display: flex; justify-content: space-between; gap: 16px; align-items: baseline; }
+  .item .name { font-weight: 700; font-size: 17px; }
+  .item .when { font-family: var(--mono); font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+  .item .desc { color: var(--body); margin-top: 4px; }
+  .item .desc b { color: var(--fg); background: var(--tint); padding: 0 4px; font-weight: 700; }
+  .item .stack { font-family: var(--mono); font-size: 12px; color: var(--muted); margin-top: 6px; }
+
+  ul.list { list-style: none; padding: 0; margin: 0; }
+  ul.list li { display: flex; justify-content: space-between; gap: 16px; align-items: baseline; padding: 9px 0; border-bottom: 1px solid var(--border); }
+  ul.list li a { border-bottom: none; font-weight: 500; }
+  ul.list li a::before { content: "→ "; color: var(--accent); opacity: 0; margin-left: -18px; transition: opacity .12s; }
+  ul.list li:hover a::before { opacity: 1; }
+  ul.list li:hover a { color: var(--accent); }
+  ul.list .when, ul.list .repo { font-family: var(--mono); font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+  .more { margin-top: 16px; font-family: var(--mono); font-size: 13px; }
+
+  footer { margin-top: 80px; padding-top: 18px; border-top: 1px solid var(--border); font-family: var(--mono); font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; }
+  @media (max-width: 560px) { body { padding-top: 48px; } header h1 { font-size: 32px; } .item .top, ul.list li { flex-direction: column; gap: 2px; } ul.list li a::before { display: none; } }
 </style>
 </head>
 <body>
-<div id="root"></div>
 
-<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
-<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
-<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
+<header>
+  <img src="assets/headshot.jpeg" alt="Ved" />
+  <div>
+    <h1>Ved<span>.</span></h1>
+    <div class="handle">ved1beta · systems @ Axolotl AI</div>
+  </div>
+</header>
 
-<script type="text/babel" src="shared.jsx"></script>
-<script type="text/babel" src="variation-ide.jsx"></script>
+<p class="intro">I make models <b>train faster</b>, <b>fit in less memory</b>, and <b>serve cheaper</b>. Distributed training, quantization, and inference engines, usually by fixing the bug between two libraries.</p>
 
-<script type="text/babel" data-presets="react">
-ReactDOM.createRoot(document.getElementById("root")).render(<VariationIDE />);
-</script>
+<div class="links">
+  <a href="https://github.com/ved1beta">github</a>
+  <a href="https://x.com/ant_vedaya">x</a>
+  <a href="mailto:ved@axolotl.ai">ved@axolotl.ai</a>
+</div>
+
+<div class="now"><span class="k"><span class="pulse"></span>Now</span><span>Building GPU-side EAGLE-3 tree drafting in nanospec, and benchmarking it against vLLM and SGLang.</span></div>
+
+<section>
+  <h2>Work</h2>
+  <div class="item">
+    <div class="top"><span class="name">Axolotl AI — Systems Engineer</span><span class="when">2025 – now</span></div>
+    <div class="desc">MXFP4 QAT, FSDP and context-parallel fixes, MoE fine-tuning (expert quantization, DeepEP expert parallelism), new model support.</div>
+  </div>
+  <div class="item">
+    <div class="top"><span class="name">Open source</span><span class="when">2024 – now</span></div>
+    <div class="desc">pytorch/ao, bitsandbytes, PEFT, transformers, tt-mlir.</div>
+  </div>
+</section>
+
+<section>
+  <h2>Projects</h2>
+  <div class="item">
+    <div class="top"><a class="name" href="https://github.com/ved1beta/nanospec">nanospec</a></div>
+    <div class="desc">Speculative decoding engine in <b>~3k lines</b>. Paged KV cache, continuous batching, CUDA graphs, EAGLE-3 chain and tree speculation. <b>1.94×</b> over decode at batch 1 on Llama-3.1-8B / H100, output <b>byte-identical</b> to greedy.</div>
+    <div class="stack">PyTorch · FlashInfer · CUDA graphs</div>
+  </div>
+  <div class="item">
+    <div class="top"><a class="name" href="https://github.com/ved1beta/Quanta">Quanta</a></div>
+    <div class="desc">Quantization primitives for PyTorch: int8, int4, NF4, FP4, FP8. Triton kernels for blockwise NF4/FP4 and fused 4-bit matmul. <b>~1.5×</b> faster int8 quantize and <b>33%</b> lower round-trip error than bitsandbytes.</div>
+    <div class="stack">PyTorch · Triton · CUDA</div>
+  </div>
+  <div class="item">
+    <div class="top"><a class="name" href="https://github.com/ved1beta/GPU-sanghathan">GPU-sanghathan</a></div>
+    <div class="desc">Distributed training from scratch in NumPy + mpi4py. DDP-style overlapped comm/compute and GPipe pipeline parallelism, any DP × PP combination.</div>
+    <div class="stack">NumPy · MPI</div>
+  </div>
+  <div class="item">
+    <div class="top"><a class="name" href="https://github.com/ved1beta/CUDA_MLpapers">CUDA_MLpapers</a></div>
+    <div class="desc">ML papers implemented in CUDA: online softmax, FlashAttention, ALiBi, gated SDPA, KV cache + MQA.</div>
+    <div class="stack">CUDA</div>
+  </div>
+</section>
+
+<section>
+  <h2>Open source</h2>
+  <ul class="list">
+    <li><a href="https://github.com/pytorch/ao/pull/3644">MXFP8 / MXFP4 QAT</a><span class="repo">pytorch/ao#3644</span></li>
+    <li><a href="https://github.com/bitsandbytes-foundation/bitsandbytes/pull/1840">8-bit optimizers under FSDP</a><span class="repo">bitsandbytes#1840</span></li>
+    <li><a href="https://github.com/axolotl-ai-cloud/axolotl/pull/3375">MXFP4 QAT support</a><span class="repo">axolotl#3375</span></li>
+    <li><a href="https://github.com/axolotl-ai-cloud/axolotl/pull/3382">State dict saving and eval under context parallel</a><span class="repo">axolotl#3382</span></li>
+    <li><a href="https://github.com/axolotl-ai-cloud/axolotl/pull/3478">High eval loss with sample packing</a><span class="repo">axolotl#3478</span></li>
+    <li><a href="https://github.com/axolotl-ai-cloud/axolotl/pull/3302">Liger kernel support for DPO</a><span class="repo">axolotl#3302</span></li>
+    <li><a href="https://github.com/huggingface/peft/pull/3199">kwargs-only modules in modules_to_save</a><span class="repo">peft#3199</span></li>
+  </ul>
+  <div class="more"><a href="https://github.com/pulls?q=author%3Aved1beta+is%3Apr+is%3Amerged">All merged PRs →</a></div>
+</section>
+
+<section>
+  <h2>Writing</h2>
+  <ul class="list">
+    <li><a href="eval-judge-blog.html">The eval judge could be half the noise</a><span class="when">2026-11</span></li>
+    <li><a href="glm53-blog.html">Fine-tuning GLM-5.3: what’s under the hood</a><span class="when">2026-10</span></li>
+    <li><a href="nanospec-blog.html">Nanospec: a spec decoding engine in under 3k lines</a><span class="when">2026-09</span></li>
+    <li><a href="moe-fp32-blog.html">127 GiB → 18 GiB: fine-tuning a frontier MoE on one GPU</a><span class="when">2026-09</span></li>
+    <li><a href="expert-parallel-blog.html">Expert parallelism in Axolotl</a><span class="when">2026-09</span></li>
+    <li><a href="jax-gpt-blog.html">Training a tiny GPT in JAX</a><span class="when">2026-06</span></li>
+    <li><a href="moe-ep-blog.html">Expert parallelism in 300 lines of NumPy</a><span class="when">2026-05</span></li>
+    <li><a href="engram-blog.html">Engram: conditional memory via scalable lookup</a><span class="when">2026-04</span></li>
+    <li><a href="blog.html">MXFP4, end-to-end</a><span class="when">2026-04</span></li>
+  </ul>
+</section>
+
+<footer><span>© 2026 Ved</span><span>hand-written HTML, zero JS</span></footer>
+
 </body>
 </html>

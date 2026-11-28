@@ -4,11 +4,8 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Expert Parallelism in 300 Lines of NumPy — ved1beta</title>
-<meta name="theme-color" content="#f7f7f4" />
+<meta name="theme-color" content="#ffffff" />
 <script src="theme.js"></script>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&family=JetBrains+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
 <style>
   :root{
     --bg: #0a0a0a; --surface: #121212; --border: #1f1f1f;
@@ -97,14 +94,14 @@
   .author-card .info a { color: var(--fg-dim); border: none; }
   .author-card .info a:hover { color: var(--accent); }
 </style>
+<link rel="stylesheet" href="minimal.css" />
 </head>
 <body>
 
 <div class="topbar">
-  <a href="/">← ved1beta</a>
+  <a href="/">← Ved</a>
   <div class="right">
     <span>essay · 2026</span>
-    <button class="theme-btn" id="theme-toggle" aria-label="toggle colour theme">☼ light</button>
   </div>
 </div>
 
@@ -475,14 +472,5 @@ out = np.zeros((T, out_dims), dtype=np.float32)
   </article>
 </div>
 
-<script>
-  (function () {
-    var btn = document.getElementById("theme-toggle");
-    function label() { btn.textContent = Theme.current() === "light" ? "☾ dark" : "☼ light"; }
-    btn.addEventListener("click", Theme.toggle);
-    window.addEventListener("themechange", label);
-    label();
-  })();
-</script>
 </body>
 </html>

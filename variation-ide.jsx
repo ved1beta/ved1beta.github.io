@@ -12,6 +12,7 @@ function CmdK({ open, onClose, onNav }) {
     { id: "projects/",     label: "projects",              kind: "page" },
     { id: "prs/",          label: "prs — open source merged work", kind: "page" },
     { id: "blog/",          label: "blog — index",          kind: "page" },
+    { id: "blog/glm53.md",           label: "fine-tuning glm-5.3 \u2014 what\u2019s under the hood", kind: "post" },
     { id: "blog/nanospec.md",        label: "nanospec \u2014 a spec decoding engine under 3k lines", kind: "post" },
     { id: "blog/moe-fp32.md",        label: "127 gib \u2192 18 gib \u2014 fine-tuning a frontier moe on one gpu", kind: "post" },
     { id: "blog/expert-parallel.md", label: "expert parallelism in axolotl \u2014 deepep", kind: "post" },
@@ -104,6 +105,7 @@ function VariationIDE() {
     { id: "projects/",      label: "projects/",     group: "dir" },
     { id: "prs/",           label: "prs/",          group: "dir" },
     { id: "blog/",          label: "blog/",         group: "dir" },
+    { id: "blog/glm53.md",           label: "  glm53-under-the-hood.md",   group: "nested" },
     { id: "blog/nanospec.md",        label: "  nanospec.md",               group: "nested" },
     { id: "blog/moe-fp32.md",        label: "  moe-fp32-census.md",        group: "nested" },
     { id: "blog/expert-parallel.md", label: "  expert-parallel-deepep.md", group: "nested" },
@@ -191,6 +193,7 @@ function IDEContent({ active, onNav }) {
   if (active === "projects/") return <ProjectsDoc />;
   if (active === "prs/") return <PRsDoc />;
   if (active === "blog/") return <BlogIndexDoc />;
+  if (active === "blog/glm53.md")           return <BlogPostDoc post={POSTS.find(p => p.slug === "glm53-under-the-hood")} />;
   if (active === "blog/nanospec.md")        return <BlogPostDoc post={POSTS.find(p => p.slug === "nanospec")} />;
   if (active === "blog/moe-fp32.md")        return <BlogPostDoc post={POSTS.find(p => p.slug === "moe-fp32-census")} />;
   if (active === "blog/expert-parallel.md") return <BlogPostDoc post={POSTS.find(p => p.slug === "expert-parallel-deepep")} />;
@@ -671,6 +674,7 @@ function PRsDoc() {
 }
 
 const POST_URL = {
+  "glm53-under-the-hood":   "glm53-blog.html",
   "nanospec":               "nanospec-blog.html",
   "moe-fp32-census":        "moe-fp32-blog.html",
   "expert-parallel-deepep": "expert-parallel-blog.html",

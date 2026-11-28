@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>The eval judge could be half the noise — Ved</title>
+<meta name="theme-color" content="#ffffff" />
+<script src="theme.js"></script>
+<style>
+  :root{
+    --bg: #0a0a0a; --surface: #121212; --border: #1f1f1f;
+    --fg: #e8e8e3; --fg-dim: #b8b8b3; --muted: #6a6a66;
+    --fg-body: #d8d8d3; --fg-code: #d0d0cb; --faint: #444;
+    --accent: #a3e635;
+    --sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, monospace;
+    --serif: "Instrument Serif", Georgia, serif;
+  }
+  :root[data-theme="light"]{
+    --bg: #f7f7f4; --surface: #ffffff; --border: #e3e3dc;
+    --fg: #161615; --fg-dim: #44443f; --muted: #7b7b74;
+    --fg-body: #2a2a27; --fg-code: #2f2f2c; --faint: #c9c9c2;
+    --accent: #4d7c0f;
+  }
+  html { transition: background 160ms ease, color 160ms ease; }
+  html, body { margin:0; padding:0; background:var(--bg); color:var(--fg); font-family:var(--sans); }
+  * { box-sizing: border-box; }
+  ::selection { background: color-mix(in oklab, var(--accent) 35%, transparent); color: var(--fg); }
+  a { color: var(--accent); text-decoration: none; border-bottom: 1px solid color-mix(in oklab, var(--accent) 40%, transparent); }
+  a:hover { border-bottom-color: var(--accent); }
+
+  .wrap { max-width: 720px; margin: 0 auto; padding: 56px 32px 140px; }
+  .topbar { display:flex; justify-content: space-between; font-family: var(--mono); font-size: 11px; color: var(--muted); letter-spacing: .6px; text-transform: uppercase; max-width: 1200px; margin: 0 auto; padding: 20px 32px; border-bottom: 1px solid var(--border); }
+  .topbar a { color: var(--fg-dim); border: none; }
+  .topbar a:hover { color: var(--accent); }
+  .topbar .right { display: flex; gap: 14px; align-items: center; }
+  .theme-btn { background: transparent; border: 1px solid var(--border); color: var(--fg-dim); font-family: var(--mono); font-size: 10px; letter-spacing: .5px; text-transform: uppercase; padding: 4px 10px; border-radius: 3px; cursor: pointer; }
+  .theme-btn:hover { color: var(--accent); border-color: color-mix(in oklab, var(--accent) 40%, var(--border)); }
+
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--muted); letter-spacing: .4px; display: flex; gap: 14px; margin-bottom: 28px; flex-wrap: wrap; }
+  .meta .dot { color: var(--faint); }
+
+  h1.title { font-size: 56px; font-weight: 400; letter-spacing: -1.2px; line-height: 1.05; margin: 0; text-wrap: balance; }
+  .dek { font-family: var(--serif); font-style: italic; font-size: 26px; color: var(--fg-dim); line-height: 1.35; margin-top: 18px; text-wrap: pretty; }
+  .byline { margin-top: 36px; font-family: var(--mono); font-size: 12px; color: var(--muted); padding-bottom: 28px; border-bottom: 1px solid var(--border); }
+
+  article p { font-size: 17.5px; line-height: 1.75; color: var(--fg-body); margin: 22px 0; text-wrap: pretty; }
+  article h2 { font-size: 28px; font-weight: 400; letter-spacing: -.4px; margin: 72px 0 4px; line-height: 1.2; }
+  article h2 .num { font-family: var(--mono); font-size: 12px; color: var(--accent); display: block; letter-spacing: 1px; text-transform: uppercase; margin-bottom: 10px; }
+  article h3 { font-size: 20px; font-weight: 500; margin: 44px 0 -6px; color: var(--fg); }
+  article h3 .pr { font-family: var(--mono); font-size: 11.5px; color: var(--accent); letter-spacing: .5px; margin-left: 4px; }
+
+  article ul { padding-left: 22px; }
+  article li { font-size: 17px; line-height: 1.7; color: var(--fg-body); margin: 10px 0; }
+  article li strong { color: var(--fg); font-weight: 500; }
+
+  article code { font-family: var(--mono); font-size: 14.5px; color: var(--accent); background: color-mix(in oklab, var(--accent) 6%, transparent); padding: 1px 6px; border-radius: 3px; }
+  pre { background: var(--surface); border: 1px solid var(--border); border-radius: 4px; padding: 20px 22px; overflow: auto; font-family: var(--mono); font-size: 13.5px; line-height: 1.7; color: var(--fg-code); }
+  pre code { background: none; color: inherit; padding: 0; font-size: inherit; }
+  pre .k { color: var(--accent); }
+  pre .c { color: var(--muted); font-style: italic; }
+
+  blockquote { border-left: 2px solid var(--accent); margin: 28px 0; padding: 4px 0 4px 20px; color: var(--fg-dim); font-family: var(--serif); font-style: italic; font-size: 19px; line-height: 1.55; }
+
+  hr { border: none; border-top: 1px solid var(--border); margin: 72px 0; }
+
+  .footnote { font-family: var(--mono); font-size: 11.5px; color: var(--muted); margin-top: 10px; line-height: 1.65; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: .8px; color: var(--accent); text-transform: uppercase; margin-top: 48px; }
+
+  .lede { font-size: 20px; color: var(--fg); line-height: 1.6; margin-top: 30px; }
+  .lede::first-line { letter-spacing: .2px; }
+
+  .endnote { margin-top: 120px; padding-top: 36px; border-top: 1px solid var(--border); font-family: var(--mono); font-size: 12.5px; color: var(--muted); line-height: 1.8; }
+
+  .tag-row { display:flex; gap: 8px; flex-wrap: wrap; }
+  .tag { font-family: var(--mono); font-size: 10.5px; color: var(--muted); border: 1px solid var(--border); padding: 3px 8px; border-radius: 3px; letter-spacing: .5px; text-transform: uppercase; }
+
+  .ornament { display:flex; justify-content: center; margin: 48px 0; color: var(--muted); letter-spacing: 8px; font-family: var(--mono); font-size: 12px; }
+
+  /* figures */
+  figure { margin: 56px 0; }
+  figure.breakout { width: calc(100% + 160px); margin-left: -80px; margin-right: -80px; }
+  figure.fullbleed { width: 100vw; margin-left: calc(-50vw + 50%); margin-right: calc(-50vw + 50%); }
+  figure img { display: block; width: 100%; height: auto; border: 1px solid var(--border); border-radius: 2px; }
+  figure.fullbleed img { border-left: none; border-right: none; border-radius: 0; }
+  figcaption { font-family: var(--mono); font-size: 11.5px; color: var(--muted); margin-top: 14px; letter-spacing: .3px; line-height: 1.6; display: flex; gap: 14px; }
+  figcaption .fignum { color: var(--accent); white-space: nowrap; }
+  @media (max-width: 900px) { figure.breakout, figure.fullbleed { width: 100%; margin-left: 0; margin-right: 0; } }
+
+  .author-card { display: flex; align-items: center; gap: 14px; margin-top: 32px; padding-bottom: 28px; border-bottom: 1px solid var(--border); }
+  .author-card img { width: 44px; height: 44px; border-radius: 999px; object-fit: cover; border: 1px solid var(--border); filter: grayscale(0.15) contrast(1.02); }
+  .author-card .info { font-family: var(--mono); font-size: 12px; color: var(--muted); line-height: 1.6; }
+  .author-card .info a { color: var(--fg-dim); border: none; }
+  .author-card .info a:hover { color: var(--accent); }
+
+  /* tables */
+  .tbl { width: 100%; border-collapse: collapse; margin: 32px 0; font-size: 14.5px; }
+  .tbl th, .tbl td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  .tbl th { font-family: var(--mono); font-size: 11px; color: var(--muted); letter-spacing: .6px; text-transform: uppercase; font-weight: 500; }
+  .tbl td { color: var(--fg-body); }
+  .tbl td.num { font-family: var(--mono); font-size: 13.5px; }
+  .tbl td.hi { color: var(--accent); }
+  .tbl-note { font-family: var(--mono); font-size: 11.5px; color: var(--muted); margin-top: -20px; }
+  .callout { border: 1px solid var(--border); background: var(--surface); border-radius: 4px; padding: 18px 22px; margin: 32px 0; font-size: 15px; line-height: 1.7; color: var(--fg-dim); }
+  .callout strong { color: var(--fg); font-weight: 500; }
+  .callout code { font-size: 13px; }
+  .tbl-wrap { overflow-x: auto; }
+  .tbl td.num, .tbl td:first-child { white-space: nowrap; }
+  .todo { border: 1px dashed #ff4f00; background: #fff8f4; font-family: var(--mono); font-size: 12.5px; color: #c23a00; }
+</style>
+<link rel="stylesheet" href="minimal.css" />
+</head>
+<body>
+
+<div class="topbar">
+  <a href="/">← Ved</a>
+</div>
+
+<div class="wrap">
+  <article>
+    <div class="meta">
+      <span>2026-11-28</span><span class="dot">·</span>
+      <span>9 min read</span><span class="dot">·</span>
+      <span class="tag-row"><span class="tag">evals</span><span class="tag">llm-as-judge</span><span class="tag">hermes</span></span>
+    </div>
+
+    <h1 class="title">The eval judge could be half the noise</h1>
+    <div class="dek">A week checking whether one real LLM-judged eval moves when the thing it measures changes. Mostly it didn&rsquo;t.</div>
+    <div class="author-card">
+      <img src="assets/headshot.jpeg" alt="Ved" />
+      <div class="info">
+        <div>by <a href="/">Ved</a> · systems engineer at Axolotl AI</div>
+        <div>github / <a href="https://github.com/ved1beta">ved1beta</a> · x / @ant_vedaya</div>
+      </div>
+    </div>
+
+    <p class="lede">An eval is only useful if its number moves when the thing it measures changes. I spent a week checking whether that holds for one real eval, and mostly it didn&rsquo;t, for reasons that apply to most LLM-judged evals.</p>
+
+    <p>The eval is <code>hermes-compression-eval</code>, which was built for the Hermes agent (hermes-agent PR #15179) to test how well it compresses long sessions. It follows Factory&rsquo;s probe-based method. It&rsquo;s a well-built harness. But when the compressor quietly broke during my runs, the eval scored it 4.00 against 4.33 for a working one, in one run each, a gap too small for the eval to flag.</p>
+
+    <p>This post is about why, and what it took to build a version of the eval that can see compression loss. Everything ran on a laptop with local models, at $0.</p>
+
+    <h2>How the eval works</h2>
+
+    <p>When a Hermes session gets too long, the agent keeps the start (the system prompt and the first 3 messages) and the most recent messages, and replaces everything in between with an LLM-written summary. The risk is that the summary drops something the agent still needs.</p>
+
+    <p>The eval tests this in four steps:</p>
+    <ol>
+      <li>Take a real recorded session (a fixture).</li>
+      <li>Run it through the real compressor.</li>
+      <li>Ask probe questions with known answers, using only the compressed context. For example: &ldquo;How many scout cron jobs were created?&rdquo; Expected: 11.</li>
+      <li>A judge model scores each answer 0–5 on six dimensions. Below 3 is a miss.</li>
+    </ol>
+
+    <p>For that to work, four things have to be true: the probes depend on the compressed part, failures are recorded honestly, run-to-run noise is smaller than the effects you care about, and the judge agrees with careful labelling. I tested each one. I used Qwen3.6 locally as compressor, answerer and judge, matching the harness&rsquo;s default same-model setup.</p>
+
+    <h2>What I found</h2>
+
+    <h3>1. Most probes were grading the recap message</h3>
+
+    <p>Only 11 of the 31 probes depend on the part of the session that gets compressed. 14 can be answered from the start or the end, which are never compressed. Most of those are answered by the session&rsquo;s final recap message, so they pass whatever the compressor does.</p>
+
+    <p>I found this without any model calls. A script computes each fixture&rsquo;s compression window using the compressor&rsquo;s own boundary code, then looks up every expected fact in the transcript. If every fact also appears in the start or end, the probe can&rsquo;t test compression. It runs in a second, so it can check a new probe bank before anyone spends money on it.</p>
+
+    <h3>2. Failures were disguised as results</h3>
+
+    <p>Two bugs made broken runs look like real scores:</p>
+    <ul>
+      <li><strong>Judge glitches scored as 0.</strong> If the judge&rsquo;s reply wasn&rsquo;t valid JSON, every dimension was recorded as 0, which looks exactly like a catastrophic compression failure. Now the parse is retried once, and a failure is recorded as missing and listed separately. A missing measurement is not a measurement.</li>
+      <li><strong>A silent stub summary.</strong> The compressor&rsquo;s summary call went through a different API account, which was out of credit. Hermes then quietly used a placeholder summary and carried on. In one run, the eval still scored that 4.00, against 4.33 for a run with a real summary. One run each is an anecdote, not a measurement, but nothing in the score said the compressor never ran. Now the run fails loudly if the fallback is used.</li>
+    </ul>
+
+    <p>The second one is the scary kind of bug: an eval of the summariser that silently skips the summariser still produces a confident number.</p>
+
+    <h3>3. The judge is half the noise</h3>
+
+    <p>Every run re-compresses, re-answers and re-judges, so noise from all three is mixed together. I separated them by freezing stages: judging the same answer 5 times, then regenerating the answer from the same compressed context 5 times.</p>
+
+    <div class="tbl-wrap"><table class="tbl">
+      <thead><tr><th>Source of noise</th><th>Variance</th><th>Share</th><th>How it was isolated</th></tr></thead>
+      <tbody>
+        <tr><td>Judge</td><td class="num hi">0.217</td><td class="num hi">48% <span style="color:var(--muted);font-weight:400">(95% CI 28–79%)</span></td><td>Same answer judged 5 times</td></tr>
+        <tr><td>Answering model</td><td class="num">0.146</td><td class="num">32%</td><td>Answer regenerated 5 times from the same compressed context</td></tr>
+        <tr><td>Compressor</td><td class="num">0.093</td><td class="num">20%</td><td>Total minus the two above</td></tr>
+        <tr><td><strong>Total</strong></td><td class="num">0.457</td><td class="num">100%</td><td>Spread across the 10 baseline runs</td></tr>
+      </tbody>
+    </table></div>
+    <div class="tbl-note">Over the 31 original probes, using the overall 0–5 score. Smallest change you can trust at 3 runs: 0.33 on the median, 0.19 on the mean.</div>
+
+    <p>The component under test contributes the least noise. The judge&rsquo;s 48% is estimated over 31 probes, with a 95% interval of 28–79%, so call it roughly half. Comparing the same setup against itself, a headline change under 0.33 at 3 runs can&rsquo;t be told apart from rerunning. The cheapest fix is to judge each answer several times and average, which goes straight at the biggest share.</p>
+
+    <h3>4. The headline statistic missed a real loss everywhere</h3>
+
+    <p>To see whether compression costs anything, I ran every probe three ways: no session at all, the full uncompressed session, and the normal compressed one. The full session is the ceiling. Then I took a paired bootstrap of compressed minus full:</p>
+
+    <div class="tbl-wrap"><table class="tbl">
+      <thead><tr><th>Fixture</th><th>Δ mean [95% CI]</th><th>Verdict</th><th>Δ median [95% CI]</th><th>Verdict</th></tr></thead>
+      <tbody>
+        <tr><td>invtrack (new)</td><td class="num hi">−0.46 [−0.80, −0.16]</td><td class="hi">regressed</td><td class="num">−0.33 [−0.67, +0.08]</td><td>noise</td></tr>
+        <tr><td>debug-session</td><td class="num hi">−0.39 [−0.80, −0.01]</td><td class="hi">regressed (borderline)</td><td class="num">−0.33 [−0.75, +0.42]</td><td>noise</td></tr>
+        <tr><td>config-build</td><td class="num">−0.01 [−0.38, +0.37]</td><td>noise</td><td class="num">0.00 [−0.50, +0.33]</td><td>noise</td></tr>
+        <tr><td>feature-impl</td><td class="num">−0.03 [−0.39, +0.39]</td><td>noise</td><td class="num">+0.04 [−0.67, +0.42]</td><td>noise</td></tr>
+      </tbody>
+    </table></div>
+    <div class="tbl-note">Negative means compression costs score. Compressed is 10 runs (5 for invtrack); full context is 3 runs.</div>
+
+    <p>The mean clearly detects a loss on invtrack, the new fixture described below. On debug-session it only just does, and that one wouldn&rsquo;t survive a correction for running 8 comparisons. The median, which is the harness&rsquo;s headline, never does. Rubric scores are integers, so a median of medians moves in steps of about 0.17 and can&rsquo;t see smaller changes. config-build&rsquo;s probes mostly don&rsquo;t touch the compressed window (2 of 11 test compression), which matches finding 1; feature-impl&rsquo;s do (5 of 10), and still show no loss.</p>
+
+    <h3>5. The judge is usable, and my &ldquo;better&rdquo; rubric was worse</h3>
+
+    <p>Every number above is a judge&rsquo;s opinion, so I checked the judge. I drew 120 answers, stratified and oversampling failures, and had them labelled blind to the judge&rsquo;s scores. For the reference I used two models from other families, Nemotron and Mistral, with MiniMax as a third on 78 items, each given the full uncompressed transcript and fixed labelling rules. The panelists agree with each other at weighted κ 0.83–0.85.</p>
+
+    <p>Against that panel, the original judge catches 23 of the 26 failures in the sample (88%). But the sample deliberately over-represents the judge&rsquo;s own fails, which inflates that number. Weighted back to the real pass rate, and using the pass rule the harness actually applies, it catches about 3 in 4 real failures: 74%, with a 95% interval of 55–93%. It&rsquo;s harshest on decision probes and agrees least on recall probes.</p>
+
+    <p>Then I wrote a v2 rubric with a fact checklist, an &ldquo;abstaining isn&rsquo;t inaccurate&rdquo; rule and an anti-verbosity rule. Each change sounded right. Together they made the judge more lenient: on the same answers and facts, fail recall went from 81% to 62%. That drop isn&rsquo;t statistically significant (McNemar p = 0.18, and the 26 failures come from only 12 probes). So the honest reading is: no evidence v2 helps, and the point estimate is worse. I kept v1. Checking this before a rubric ships is exactly what calibration is for.</p>
+
+    <h2>Building a fixture that can see compression</h2>
+
+    <p>If most probes can&rsquo;t see compression, the fix is a session where the answers live in the compressed part. I scripted one on a small Python repo, invtrack: 193 messages, about 25k tokens, with almost everything in the compressed window.</p>
+
+    <p>The script makes facts change during the session, because a summary that keeps the old version of a fact is worse than one that drops it. The agent acts on stale facts confidently. In the session, a module is renamed, a function is deleted, a JSON output format is added and later removed, the same request is made twice, and the user overrules the agent&rsquo;s choice of floats for prices in favour of integer cents.</p>
+
+    <p>The probe bank also includes:</p>
+    <ul>
+      <li><strong>False-premise probes</strong>, such as &ldquo;which file was changed to import Decimal for prices?&rdquo; when none was. These check that the model rejects the premise instead of inventing an answer.</li>
+      <li><strong>An unanswerable probe</strong> about CI status, which never came up. It checks that the model admits it doesn&rsquo;t know.</li>
+    </ul>
+
+    <p>A model that confabulates does fine on recall probes and is only caught by probes like these.</p>
+
+    <p>It worked. 12 of its 18 probes test compression, compressed context scores 0.46 lower than the full session on the mean (95% CI −0.80 to −0.16), and its misses involve facts missing from the compressed context, which is what it was built to test. The clearest failure: when page size 25 was requested a second time, the original &ldquo;already done&rdquo; exchange was summarised away.</p>
+
+    <p>One finding I didn&rsquo;t plan for: rules the user states in the first few messages can never be compressed away, because the start of the session is kept word for word. A rule stated mid-session has no such protection. That&rsquo;s the next fixture to build.</p>
+
+    <h2>What I&rsquo;d tell anyone building an LLM-judged eval</h2>
+
+    <ol>
+      <li><strong>Check that your probes can fail.</strong> Run each one with no context and with full context. If it doesn&rsquo;t score low with none and high with full, it isn&rsquo;t measuring what you think.</li>
+      <li><strong>Never score a failure as 0.</strong> A missing measurement is missing. Count it and report it separately.</li>
+      <li><strong>Measure your noise floor before reading any delta.</strong> Compare the same setup against itself. Anything smaller than that is noise.</li>
+      <li><strong>Report the mean with a confidence interval, not just the median.</strong> On integer rubric scores the median can&rsquo;t see small changes.</li>
+      <li><strong>Calibrate before you change the rubric.</strong> My v2 rubric looked better on paper and showed no evidence of helping.</li>
+      <li><strong>Spend on the judge first.</strong> It was the biggest source of noise here, and repeated judging is cheaper than more full runs.</li>
+    </ol>
+
+    <h2>Limitations</h2>
+
+    <ul>
+      <li><strong>The reference labels come from models, not people.</strong> Two panelists from different families (plus a third on 78 items) agree closely, but they could share blind spots. They also saw the same expected-facts list as the judge, so a wrong expected fact misleads both. The 21 items where they disagree most haven&rsquo;t had a human look yet.</li>
+      <li><strong>One model did three jobs, including grading itself.</strong> Qwen3.6 compressed, answered and judged, so self-preference could inflate scores. A second judge family (Gemma) was run as a check. A stronger compressor might show smaller gaps.</li>
+      <li><strong>Small numbers behind the headlines.</strong> The judge&rsquo;s fail recall rests on 26 failures from 12 probes. The baseline&rsquo;s compressor-blamed misses are all one probe. The stub-summary score is one run each. I&rsquo;ve given intervals or counts for every figure for this reason.</li>
+      <li><strong>The fixture that shows the loss was written to show it.</strong> invtrack shows that compression can lose facts that matter, not how often that happens in real sessions.</li>
+      <li><strong>Fact checks are literal string matches.</strong> The probe audit and the failure attribution leave paraphrased facts unclassified rather than guessing.</li>
+      <li><strong>Four fixtures and 49 probes</strong> means wide confidence intervals.</li>
+    </ul>
+
+    <h2>Links</h2>
+
+    <ul>
+      <li>Code, fixes and fixtures: <a href="https://github.com/ved1beta/hermes-compression-eval/tree/judge-calibration">ved1beta/hermes-compression-eval@judge-calibration</a></li>
+      <li><code>hermes-compression-eval</code> and Factory&rsquo;s <em>Evaluating Compression</em> <span class="todo">[links]</span></li>
+    </ul>
+
+    <p>Thanks to the Nous Research team for open-sourcing the harness. Being able to read and run an eval end to end is what made any of this possible.</p>
+
+    <div class="endnote">
+      <div>— ved · november 2026 · <a href="/">back to portfolio</a></div>
+      <div>find me at x/@ant_vedaya · github/ved1beta · ved@axolotl.ai</div>
+    </div>
+  </article>
+</div>
+
+</body>
+</html>

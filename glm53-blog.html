@@ -1,0 +1,491 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Fine-tuning GLM-5.3 — ved1beta</title>
+<meta name="theme-color" content="#ffffff" />
+<script src="theme.js"></script>
+<style>
+
+  :root{
+    --bg: #0a0a0a; --surface: #121212; --border: #1f1f1f;
+    --fg: #e8e8e3; --fg-dim: #b8b8b3; --muted: #6a6a66;
+    --fg-body: #d8d8d3; --fg-code: #d0d0cb; --faint: #444;
+    --accent: #a3e635;
+    --sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, monospace;
+    --serif: "Instrument Serif", Georgia, serif;
+  }
+  :root[data-theme="light"]{
+    --bg: #f7f7f4; --surface: #ffffff; --border: #e3e3dc;
+    --fg: #161615; --fg-dim: #44443f; --muted: #7b7b74;
+    --fg-body: #2a2a27; --fg-code: #2f2f2c; --faint: #c9c9c2;
+    --accent: #4d7c0f;
+  }
+  html { transition: background 160ms ease, color 160ms ease; }
+  html, body { margin:0; padding:0; background:var(--bg); color:var(--fg); font-family:var(--sans); }
+  * { box-sizing: border-box; }
+  ::selection { background: color-mix(in oklab, var(--accent) 35%, transparent); color: var(--fg); }
+  a { color: var(--accent); text-decoration: none; border-bottom: 1px solid color-mix(in oklab, var(--accent) 40%, transparent); }
+  a:hover { border-bottom-color: var(--accent); }
+
+  .wrap { max-width: 720px; margin: 0 auto; padding: 56px 32px 140px; }
+  .topbar { display:flex; justify-content: space-between; align-items: center; font-family: var(--mono); font-size: 11px; color: var(--muted); letter-spacing: .6px; text-transform: uppercase; max-width: 1200px; margin: 0 auto; padding: 20px 32px; border-bottom: 1px solid var(--border); }
+  .topbar a { color: var(--fg-dim); border: none; }
+  .topbar a:hover { color: var(--accent); }
+  .topbar .right { display: flex; gap: 14px; align-items: center; }
+  .theme-btn { background: transparent; border: 1px solid var(--border); color: var(--fg-dim); font-family: var(--mono); font-size: 10px; letter-spacing: .5px; text-transform: uppercase; padding: 4px 10px; border-radius: 3px; cursor: pointer; }
+  .theme-btn:hover { color: var(--accent); border-color: color-mix(in oklab, var(--accent) 40%, var(--border)); }
+
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--muted); letter-spacing: .4px; display: flex; gap: 14px; margin-bottom: 28px; flex-wrap: wrap; }
+  .meta .dot { color: var(--faint); }
+
+  h1.title { font-size: 56px; font-weight: 400; letter-spacing: -1.2px; line-height: 1.05; margin: 0; text-wrap: balance; }
+  .dek { font-family: var(--serif); font-style: italic; font-size: 26px; color: var(--fg-dim); line-height: 1.35; margin-top: 18px; text-wrap: pretty; }
+
+  article p { font-size: 17.5px; line-height: 1.75; color: var(--fg-body); margin: 22px 0; text-wrap: pretty; }
+  article h2 { font-size: 28px; font-weight: 400; letter-spacing: -.4px; margin: 72px 0 4px; line-height: 1.2; }
+  article h2 .num { font-family: var(--mono); font-size: 12px; color: var(--accent); display: block; letter-spacing: 1px; text-transform: uppercase; margin-bottom: 10px; }
+  article h3 { font-size: 20px; font-weight: 500; margin: 44px 0 -6px; color: var(--fg); }
+
+  article ul { padding-left: 22px; }
+  article li { font-size: 17px; line-height: 1.7; color: var(--fg-body); margin: 10px 0; }
+  article li strong { color: var(--fg); font-weight: 500; }
+  article strong { color: var(--fg); font-weight: 500; }
+
+  article code { font-family: var(--mono); font-size: 14.5px; color: var(--accent); background: color-mix(in oklab, var(--accent) 6%, transparent); padding: 1px 6px; border-radius: 3px; }
+  pre { background: var(--surface); border: 1px solid var(--border); border-radius: 4px; padding: 20px 22px; overflow: auto; font-family: var(--mono); font-size: 13.5px; line-height: 1.7; color: var(--fg-code); }
+  pre code { background: none; color: inherit; padding: 0; font-size: inherit; }
+  pre .k { color: var(--accent); }
+  pre .c { color: var(--muted); font-style: italic; }
+
+  blockquote { border-left: 2px solid var(--accent); margin: 28px 0; padding: 4px 0 4px 20px; color: var(--fg-dim); font-family: var(--serif); font-style: italic; font-size: 19px; line-height: 1.55; }
+
+  .footnote { font-family: var(--mono); font-size: 11.5px; color: var(--muted); margin-top: 10px; line-height: 1.65; }
+  .lede { font-size: 20px; color: var(--fg); line-height: 1.6; margin-top: 30px; }
+  .endnote { margin-top: 120px; padding-top: 36px; border-top: 1px solid var(--border); font-family: var(--mono); font-size: 12.5px; color: var(--muted); line-height: 1.8; }
+
+  .tag-row { display:flex; gap: 8px; flex-wrap: wrap; }
+  .tag { font-family: var(--mono); font-size: 10.5px; color: var(--muted); border: 1px solid var(--border); padding: 3px 8px; border-radius: 3px; letter-spacing: .5px; text-transform: uppercase; }
+  .ornament { display:flex; justify-content: center; margin: 48px 0; color: var(--muted); letter-spacing: 8px; font-family: var(--mono); font-size: 12px; }
+
+  /* figures — the infographic panels are light-on-white, so they get a white plate in dark mode */
+  figure { margin: 56px 0; }
+  figure.breakout { width: calc(100% + 160px); margin-left: -80px; margin-right: -80px; }
+  figure img { display: block; width: 100%; height: auto; border: 1px solid var(--border); border-radius: 4px; background: #fff; }
+  figcaption { font-family: var(--mono); font-size: 11.5px; color: var(--muted); margin-top: 14px; letter-spacing: .3px; line-height: 1.6; display: flex; gap: 14px; }
+  figcaption .fignum { color: var(--accent); white-space: nowrap; }
+  @media (max-width: 900px) { figure.breakout { width: 100%; margin-left: 0; margin-right: 0; } }
+
+  .author-card { display: flex; align-items: center; gap: 14px; margin-top: 32px; padding-bottom: 28px; border-bottom: 1px solid var(--border); }
+  .author-card img { width: 44px; height: 44px; border-radius: 999px; object-fit: cover; border: 1px solid var(--border); filter: grayscale(0.15) contrast(1.02); }
+  .author-card .info { font-family: var(--mono); font-size: 12px; color: var(--muted); line-height: 1.6; }
+  .author-card .info a { color: var(--fg-dim); border: none; }
+  .author-card .info a:hover { color: var(--accent); }
+
+  .tbl { width: 100%; border-collapse: collapse; margin: 32px 0; font-size: 14.5px; }
+  .tbl th, .tbl td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  .tbl th { font-family: var(--mono); font-size: 11px; color: var(--muted); letter-spacing: .6px; text-transform: uppercase; font-weight: 500; }
+  .tbl td { color: var(--fg-body); }
+  .tbl td.num { font-family: var(--mono); font-size: 13.5px; }
+  .tbl td.hi { color: var(--accent); }
+  .tbl-note { font-family: var(--mono); font-size: 11.5px; color: var(--muted); margin-top: -20px; }
+  .tbl-wrap { overflow-x: auto; }
+  .callout { border: 1px solid var(--border); background: var(--surface); border-radius: 4px; padding: 18px 22px; margin: 32px 0; font-size: 15px; line-height: 1.7; color: var(--fg-dim); }
+  .callout strong { color: var(--fg); font-weight: 500; }
+  .callout code { font-size: 13px; }
+
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 36px 0 0; }
+  .stat { border: 1px solid var(--border); border-radius: 4px; padding: 12px 14px; }
+  .stat .v { font-family: var(--mono); font-size: 20px; color: var(--accent); }
+  .stat .k { font-family: var(--mono); font-size: 10.5px; color: var(--muted); letter-spacing: .5px; text-transform: uppercase; margin-top: 4px; }
+  @media (max-width: 640px) { .stats { grid-template-columns: 1fr 1fr; } h1.title { font-size: 40px; } }
+
+  /* mermaid diagrams: rendered client-side, re-themed on toggle */
+  .diagram { margin: 48px 0; }
+  .diagram .mermaid { background: var(--surface); border: 1px solid var(--border); border-radius: 4px; padding: 24px 20px; margin: 0; overflow-x: auto; text-align: center; font-family: var(--mono); font-size: 12px; color: var(--muted); line-height: 1.6; }
+  .diagram .mermaid svg { max-width: 100%; height: auto; }
+  .diagram figcaption { margin-top: 12px; }
+
+  /* packed-row figure */
+  .pack { border: 1px solid var(--border); border-radius: 4px; background: var(--surface); padding: 22px; margin: 0; }
+  .pack .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 14px 0 6px; }
+  .pack .lbl { font-family: var(--mono); font-size: 10.5px; color: var(--muted); letter-spacing: .5px; text-transform: uppercase; min-width: 96px; }
+  .pack .tok { font-family: var(--mono); font-size: 12px; padding: 5px 9px; border-radius: 3px; border: 1px solid; }
+  .pack .a { color: #2f7d32; border-color: color-mix(in oklab, #2f7d32 40%, transparent); background: color-mix(in oklab, #2f7d32 12%, transparent); }
+  .pack .b { color: #6b4fbb; border-color: color-mix(in oklab, #6b4fbb 40%, transparent); background: color-mix(in oklab, #6b4fbb 12%, transparent); }
+  :root[data-theme="light"] .pack .a { color: #1b5e20; }
+  :root[data-theme="light"] .pack .b { color: #4527a0; }
+  .pack .note { font-family: var(--mono); font-size: 11.5px; line-height: 1.6; margin-top: 4px; padding-left: 106px; }
+  .pack .bad { color: #d4766a; }
+  .pack .good { color: var(--accent); }
+  .pack .sep { height: 1px; background: var(--border); margin: 20px 0 6px; }
+  @media (max-width: 640px) { .pack .note { padding-left: 0; } .pack .lbl { min-width: 0; } }
+
+  .limits td:first-child { font-family: var(--mono); font-size: 13px; }
+
+</style>
+<link rel="stylesheet" href="minimal.css" />
+</head>
+<body>
+
+<div class="topbar">
+  <a href="/">← Ved</a>
+  <div class="right">
+    <span>essay &middot; 2026</span>
+  </div>
+</div>
+
+<div class="wrap">
+  <article>
+    <div class="meta">
+      <span>2026-10-01</span><span class="dot">&middot;</span>
+      <span>11 min read</span><span class="dot">&middot;</span>
+      <span class="tag-row"><span class="tag">glm-5.3</span><span class="tag">axolotl</span><span class="tag">moe</span></span>
+    </div>
+
+    <h1 class="title">Fine-tuning GLM-5.3: what&rsquo;s under the hood</h1>
+    <div class="dek">On paper it looks like a scaled-up GLM-4.7. It isn&rsquo;t &mdash; almost every block has changed, and four of them break assumptions the training stack quietly depends on.</div>
+    <div class="author-card">
+      <img src="assets/headshot.jpeg" alt="Ved" />
+      <div class="info">
+        <div>by <a href="/">Ved</a> &middot; systems engineer at Axolotl AI &middot; originally on the Axolotl engineering blog</div>
+        <div>github / <a href="https://github.com/ved1beta">ved1beta</a> &middot; x / @ant_vedaya</div>
+      </div>
+    </div>
+
+    <p class="lede">I recently added GLM-5.3 support to Axolotl. On paper it looks like a scaled-up GLM-4.7. It isn&rsquo;t. Almost every block has changed &mdash; the attention, the residual stream, the way experts are stored &mdash; and each change breaks something the training stack had been taking for granted.</p>
+
+    <p>Bring hardware: you need roughly <strong>8&times; H200</strong> before anything runs.</p>
+
+    <h2><span class="num">&sect; 01</span>At a glance</h2>
+
+    <div class="tbl-wrap"><table class="tbl">
+      <tbody>
+        <tr><td>Parameters</td><td class="num">&asymp;321B total, 8 of 288 experts active per token</td></tr>
+        <tr><td>Layers</td><td class="num">45 (34 KDA + 11 DSA)</td></tr>
+        <tr><td>Hidden size</td><td class="num">4096</td></tr>
+        <tr><td>KDA</td><td class="num">64 heads &times; 128, conv kernel 4, gate floor &minus;5</td></tr>
+        <tr><td>DSA / MLA</td><td class="num">64 heads &times; 256, q rank 1536, kv rank 512, no RoPE</td></tr>
+        <tr><td>DSA indexer</td><td class="num">32 heads, pools of 4, top 2048 tokens + tail</td></tr>
+        <tr><td>MoE</td><td class="num">288 experts, top-8, 1 shared, expert width 2048</td></tr>
+        <tr><td>Residual</td><td class="num">4 hyper-connection streams, 20 Sinkhorn iters</td></tr>
+        <tr><td>Vocab / max positions</td><td class="num">154,880 / 1,048,576</td></tr>
+        <tr><td>HF class</td><td><code>Glm5NextForConditionalGeneration</code></td></tr>
+      </tbody>
+    </table></div>
+    <div class="tbl-note">values from the GLM-5.3-Flash config.</div>
+
+    <h2><span class="num">&sect; 02</span>The layer stack</h2>
+
+    <p>Two attention types alternate: three <strong>KDA</strong> (linear) layers, then one <strong>DSA</strong> (sparse) layer. The pattern repeats 11 times, with one extra KDA layer at the end.</p>
+
+    <figure class="diagram">
+      <pre class="mermaid">flowchart LR
+    E[Embed] --&gt; B
+    subgraph B["&times; 11"]
+        direction LR
+        K1[KDA] --&gt; K2[KDA] --&gt; K3[KDA] --&gt; D[DSA]
+    end
+    B --&gt; K4[KDA] --&gt; H[LM head]</pre>
+      <figcaption><span class="fignum">fig. 01</span><span>three linear layers to one sparse layer, eleven times over, plus a trailing KDA. layers 0&ndash;2 use a dense MLP; the other 42 use MoE.</span></figcaption>
+    </figure>
+
+    <h2><span class="num">&sect; 03</span>KDA: linear attention with a forget gate</h2>
+
+    <p>Three quarters of the layers use <strong>Kimi Delta Attention</strong>, from the Kimi-Linear family. Each head keeps a fixed-size state matrix instead of attending over every past token.</p>
+
+    <figure class="diagram">
+      <pre class="mermaid">flowchart LR
+    X[token] --&gt; C["causal conv&lt;br/&gt;k=4"] --&gt; QKV["q, k, v"]
+    QKV --&gt; U["delta-rule update"]
+    S0[("state S&lt;sub&gt;t-1&lt;/sub&gt;")] --&gt; G["forget gate&lt;br/&gt;decay &ge; e&#8315;&#8309;"] --&gt; U
+    U --&gt; S1[("state S&lt;sub&gt;t&lt;/sub&gt;")] --&gt; O[output]</pre>
+      <figcaption><span class="fignum">fig. 02</span><span>a per-channel gate decays old state, clamped so each step keeps at least <code>exp(-5)</code>. memory stays constant as the sequence grows.</span></figcaption>
+    </figure>
+
+    <ul>
+      <li>A per-channel gate decays old state. It is clamped so each step keeps at least <code>exp(-5)</code>.</li>
+      <li>A 4-token causal conv runs before the recurrence.</li>
+      <li>Memory stays constant as the sequence grows.</li>
+    </ul>
+
+    <h2><span class="num">&sect; 04</span>DSA: sparse attention on MLA</h2>
+
+    <p>Every fourth layer uses <strong>DeepSeek Sparse Attention</strong> on top of multi-head latent attention.</p>
+
+    <ul>
+      <li><strong>Q:</strong> low-rank at 1536 (<code>q_a_proj</code> &rarr; <code>q_b_proj</code>)</li>
+      <li><strong>KV:</strong> shared 512-dim latent (<code>kv_a_proj_with_mqa</code> &rarr; <code>kv_b_proj</code>)</li>
+      <li><strong>No RoPE.</strong> Token order comes from KDA&rsquo;s conv and recurrence.</li>
+    </ul>
+
+    <p>A small indexer picks which tokens each query sees:</p>
+
+    <figure class="diagram">
+      <pre class="mermaid">flowchart LR
+    K[past keys] --&gt; P[pool every 4 tokens]
+    P --&gt; S[score pools vs query]
+    S --&gt; T["keep top 512 pools&lt;br/&gt;= 2048 tokens"]
+    T --&gt; M["and the latest partial pool&lt;br/&gt;&rarr; per-query mask"]
+    M --&gt; A[MLA attention]</pre>
+      <figcaption><span class="fignum">fig. 03</span><span>each query can reach any earlier position, but it only attends to 2048 selected tokens plus the most recent few.</span></figcaption>
+    </figure>
+
+    <h2><span class="num">&sect; 05</span>Mixture of experts</h2>
+
+    <figure class="diagram">
+      <pre class="mermaid">flowchart LR
+    X[token] --&gt; R["sigmoid router&lt;br/&gt;+ per-expert bias"]
+    R --&gt;|top-8 of 288| E[routed experts] --&gt; Sc["&times; 2.5"] --&gt; Sum(("&Sigma;"))
+    X --&gt; SE[shared expert] --&gt; Sum</pre>
+      <figcaption><span class="fignum">fig. 04</span><span>load balancing uses a router bias, not an auxiliary loss. swiglu activations are clamped to &plusmn;10. almost all of the parameters live here.</span></figcaption>
+    </figure>
+
+    <h2><span class="num">&sect; 06</span>Hyper-connections: a 4-lane residual</h2>
+
+    <p>The residual stream is <strong>four streams wide</strong>. Around every attention and MLP block:</p>
+
+    <figure class="diagram">
+      <pre class="mermaid">flowchart LR
+    R["4 streams"] --&gt; Mix["mix &rarr; 1 input"] --&gt; Blk["Attn / MLP"]
+    Blk --&gt; W["write back to 4"] --&gt; R2["4 streams"]
+    R --&gt; R2</pre>
+      <figcaption><span class="fignum">fig. 05</span><span>the mixing matrix is projected onto doubly-stochastic matrices with 20 sinkhorn iterations, which keeps it well-conditioned across 45 layers. after the last layer the four streams are averaged into one.</span></figcaption>
+    </figure>
+
+    <h3>Also in the checkpoint</h3>
+
+    <ul>
+      <li>A vision tower</li>
+      <li>One multi-token-prediction layer</li>
+      <li>Weights ship as block-quantized <strong>FP8</strong>, with a separate <strong>BF16</strong> repo</li>
+    </ul>
+
+    <div class="ornament">&middot; &middot; &middot;</div>
+
+    <h2><span class="num">&sect; 07</span>What breaks, and how Axolotl handles it</h2>
+
+    <p>Axolotl registers GLM-5.3-Flash as a <code>glm5_next</code> model. That registration turns on the patches below when they are needed, and turns off features that would give wrong results &mdash; with an explanation &mdash; instead of letting a run fail halfway through or train on corrupted inputs.</p>
+
+    <h3>Sample packing leaks between examples</h3>
+
+    <p>Packing concatenates several short examples into one row so no compute goes to padding. Transformer attention keeps examples apart with a block-diagonal mask. GLM-5.3 has two places where that mask never reaches.</p>
+
+    <p>The KDA layers only zero out padding. Their convolution and recurrent state flow straight from the end of one example into the start of the next, so every packed example after the first begins with memory of a document it never saw. The DSA indexer has the same problem in a different form: it builds its 4-token pools across the whole row and happily selects keys from an earlier example.</p>
+
+    <figure>
+      <div class="pack">
+        <div class="row">
+          <span class="lbl">stock model</span>
+          <span class="tok a">A0</span><span class="tok a">A1</span><span class="tok a">A2</span><span class="tok a">A3</span><span class="tok a">A4</span>
+          <span class="tok b">B0</span><span class="tok b">B1</span><span class="tok b">B2</span><span class="tok b">B3</span>
+        </div>
+        <div class="note bad">&times; KDA state and indexer pools carry A into B</div>
+        <div class="sep"></div>
+        <div class="row">
+          <span class="lbl">with axolotl</span>
+          <span class="tok a">A0</span><span class="tok a">A1</span><span class="tok a">A2</span><span class="tok a">A3</span><span class="tok a">A4</span>
+          <span class="tok b">B0</span><span class="tok b">B1</span><span class="tok b">B2</span><span class="tok b">B3</span>
+        </div>
+        <div class="note good">&check; each document matches its standalone forward pass</div>
+      </div>
+      <figcaption><span class="fignum">fig. 06</span><span>two examples packed into one row. without the patch, every token of B is computed with context from A.</span></figcaption>
+    </figure>
+
+    <div class="callout"><strong>What Axolotl does.</strong> When a batch is packed, Axolotl computes the example boundaries from the position IDs once per forward pass. The KDA layers then run flash-linear-attention&rsquo;s variable-length <code>chunk_kda</code> and <code>causal_conv1d</code> kernels with those boundaries, so state resets at each example. The indexer is replaced with a version that aligns pools to the start of each example and only selects keys from the same example. Unpacked batches and generation keep the original code path.</div>
+
+    <p>Axolotl&rsquo;s tests pack several documents into a row and check that every document produces the same hidden states it produces on its own &mdash; and that the unpatched model does not.</p>
+
+    <h3>The sparse mask rules out flash attention</h3>
+
+    <p>The DSA layers attend through a mask that differs for every query, built from the indexer&rsquo;s selection. Flash attention kernels cannot take an arbitrary per-query mask, so Transformers marks this model as SDPA and eager only.</p>
+
+    <div class="callout"><strong>What Axolotl does.</strong> The example configs set <code>attn_implementation: sdpa</code>. Axolotl also disables its <code>sdpa_varlen</code> packing shortcut for this model, because that path drops the 4D mask &mdash; which here is the indexer&rsquo;s selection.</div>
+
+    <h3>LoRA targets and fused kernels expect Llama names</h3>
+
+    <p>Both attention types live under a module called <code>self_attn</code>. In the KDA layers it has <code>q_proj</code>, <code>k_proj</code>, <code>v_proj</code> and <code>o_proj</code>, just like Llama &mdash; but the forward pass around them is completely different. The DSA layers have the MLA projections instead. The vision tower reuses <code>gate_proj</code>, <code>up_proj</code> and <code>down_proj</code>.</p>
+
+    <div class="callout"><strong>What Axolotl does.</strong> Axolotl&rsquo;s fused LoRA kernels rewrite attention by matching on those Llama names, so for this model they are switched off automatically, with a warning that says why. The examples target all attention projections explicitly and leave out the MLP names, so LoRA never lands on the vision tower.</div>
+
+<pre><code><span class="c"># lora targets used in the examples</span>
+<span class="k">lora_target_modules:</span>
+  - q_a_proj            <span class="c"># DSA / MLA</span>
+  - q_b_proj
+  - kv_a_proj_with_mqa
+  - kv_b_proj
+  - q_proj              <span class="c"># KDA</span>
+  - k_proj
+  - v_proj
+  - o_proj              <span class="c"># both</span>
+
+<span class="c"># optional: also adapt the routed experts</span>
+<span class="c"># lora_target_parameters:</span>
+<span class="c">#   - mlp.experts.gate_up_proj</span>
+<span class="c">#   - mlp.experts.down_proj</span></code></pre>
+
+    <h3>The experts dominate memory</h3>
+
+    <p>At BF16 the weights alone take about 640 GB, and almost all of that is the 288 experts per layer. The experts are stored as fused 3-D tensors, which the standard bitsandbytes integration does not quantize. The FP8 release cannot be requantized to 4-bit either. The four residual streams also make activations roughly four times larger than a model of the same hidden size would need.</p>
+
+    <div class="callout"><strong>What Axolotl does.</strong> The QLoRA example loads the BF16 checkpoint with <code>load_in_4bit: true</code> and <code>quantize_moe_experts: true</code>, which quantizes the expert tensors on load. Training runs on FSDP2, wrapping each <code>Glm5NextTextDecoderLayer</code>, with activation checkpointing on. A 2048-token sequence length is a good starting point.</div>
+
+    <p class="footnote">That <code>quantize_moe_experts</code> flag is the one I wrote about in <a href="moe-fp32-blog.html">127 GiB &rarr; 18 GiB</a> &mdash; same fused-expert-tensor problem, a much larger model.</p>
+
+    <h3>A 155k vocabulary makes the loss expensive</h3>
+
+    <p>A standard loss materializes a float32 logit for every vocabulary entry at every position: 1 &times; 2048 &times; 154,880 &times; 4 bytes is about 1.3 GB per micro-batch, before gradients.</p>
+
+    <div class="callout"><strong>What Axolotl does.</strong> Axolotl&rsquo;s Cut Cross Entropy integration includes a GLM-5.3 forward that computes the loss directly from the final hidden states and the output head, without building the logit tensor. It keeps the router load-balancing loss when you enable it, and returns normal logits when there are no labels, as in generation. The examples turn it on with the <code>CutCrossEntropyPlugin</code>.</div>
+
+    <h2><span class="num">&sect; 08</span>Getting started</h2>
+
+    <ol>
+      <li>Install Axolotl by following the installation guide. On x86_64 this includes <code>flash-linear-attention</code>, which sample packing needs.</li>
+      <li>Install Axolotl&rsquo;s Cut Cross Entropy fork.</li>
+      <li>Fetch the examples and start training. Multi-GPU runs are detected automatically.</li>
+    </ol>
+
+<pre><code>axolotl fetch examples
+
+<span class="c"># QLoRA, FSDP2</span>
+axolotl train examples/glm53-flash/qlora_fsdp.yaml
+
+<span class="c"># LoRA on the BF16 base, FSDP2</span>
+axolotl train examples/glm53-flash/lora_fsdp.yaml</code></pre>
+
+    <p>The QLoRA config, trimmed to the settings that matter for this model:</p>
+
+<pre><code><span class="c"># examples/glm53-flash/qlora_fsdp.yaml</span>
+<span class="k">base_model:</span> zai-org/GLM-5.3-Flash-BF16
+
+<span class="k">plugins:</span>
+  - axolotl.integrations.cut_cross_entropy.CutCrossEntropyPlugin
+
+<span class="k">load_in_4bit:</span> true
+<span class="k">quantize_moe_experts:</span> true
+
+<span class="k">datasets:</span>
+  - path: fozziethebeat/alpaca_messages_2k_test
+    type: chat_template
+
+<span class="k">adapter:</span> qlora
+<span class="k">sequence_len:</span> 2048
+<span class="k">sample_packing:</span> true
+
+<span class="k">lora_r:</span> 32
+<span class="k">lora_alpha:</span> 16
+<span class="k">lora_target_modules:</span>
+  - q_a_proj
+  - q_b_proj
+  - kv_a_proj_with_mqa
+  - kv_b_proj
+  - q_proj
+  - k_proj
+  - v_proj
+  - o_proj
+
+<span class="k">micro_batch_size:</span> 1
+<span class="k">gradient_accumulation_steps:</span> 4
+<span class="k">optimizer:</span> adamw_torch_8bit
+<span class="k">learning_rate:</span> 0.0002
+<span class="k">bf16:</span> auto
+
+<span class="k">attn_implementation:</span> sdpa
+
+<span class="k">fsdp_config:</span>
+  fsdp_version: 2
+  auto_wrap_policy: TRANSFORMER_BASED_WRAP
+  transformer_layer_cls_to_wrap: Glm5NextTextDecoderLayer
+  state_dict_type: FULL_STATE_DICT
+  reshard_after_forward: true
+  activation_checkpointing: true</code></pre>
+
+    <h3>Hardware</h3>
+
+    <p>These are planning estimates from the parameter count, not measurements. Check them against a short run on your own hardware.</p>
+
+    <div class="tbl-wrap"><table class="tbl">
+      <thead><tr><th>Setup</th><th>Weights in memory</th><th>Starting point</th></tr></thead>
+      <tbody>
+        <tr><td>QLoRA + FSDP2</td><td class="num hi">&asymp;170&ndash;190 GB at 4-bit</td><td>8 &times; H100 80 GB</td></tr>
+        <tr><td>LoRA + FSDP2</td><td class="num">&asymp;640 GB at BF16</td><td>8 &times; H200 or 8 &times; B200</td></tr>
+        <tr><td>Full fine-tune</td><td class="num">&asymp;5 TB with AdamW state</td><td>Multiple nodes; untested</td></tr>
+      </tbody>
+    </table></div>
+
+    <p class="footnote">Plan for about 1.5 TB of free disk for the checkpoint, the Hugging Face cache and your outputs.</p>
+
+    <h3>Checking your run</h3>
+
+    <ul>
+      <li>Run <code>axolotl preprocess examples/glm53-flash/qlora_fsdp.yaml --debug</code> and look at a few tokenized samples to confirm the chat template and which tokens are trained on.</li>
+      <li>In the training log, look for <code>Applied Glm5Next packing patch (fla=available)</code> and <code>Applying Cut Cross Entropy to model type: glm5_next</code>.</li>
+      <li>The first-step loss of a pretrained model on chat data should be roughly 0.5 to 2.0. A loss near 12 means the model is guessing at random, which usually points to a masking problem.</li>
+      <li>Run a few steps with <code>sample_packing: false</code> and compare. Packed and unpacked loss should be close.</li>
+    </ul>
+
+    <h3>Current limitations</h3>
+
+    <div class="tbl-wrap"><table class="tbl limits">
+      <thead><tr><th>Feature</th><th>Status</th></tr></thead>
+      <tbody>
+        <tr><td>Attention backend</td><td><code>sdpa</code> or <code>eager</code> only</td></tr>
+        <tr><td>Sample packing</td><td>Supported; requires <code>flash-linear-attention</code></td></tr>
+        <tr><td>lora_target_linear</td><td>Not compatible; it also targets the vision tower and the indexer</td></tr>
+        <tr><td>Fused LoRA kernels</td><td>Disabled automatically</td></tr>
+        <tr><td>sdpa_varlen</td><td>Not supported</td></tr>
+        <tr><td>Full fine-tuning</td><td>Untested</td></tr>
+      </tbody>
+    </table></div>
+
+    <div class="callout"><strong>Using GLM-4.7-Flash?</strong> That model is a different architecture (<code>glm4_moe_lite</code>) with its own examples in <code>examples/glm47-flash/</code>. Its attention projections are the MLA names above; <code>q_proj</code>, <code>k_proj</code> and <code>v_proj</code> do not exist there.</div>
+
+    <div class="endnote">
+      <div>&mdash; ved &middot; october 2026 &middot; <a href="/">back to portfolio</a></div>
+      <div>find me at x/@ant_vedaya &middot; github/ved1beta &middot; ved@axolotl.ai</div>
+      <div style="margin-top: 14px; color: var(--faint);">if you get GLM-5.3 training on something smaller than 8 cards, i&rsquo;d like to hear how.</div>
+    </div>
+  </article>
+</div>
+
+
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
+<script>
+  (function () {
+    if (typeof mermaid === "undefined") return;   // no network: blocks stay as plain text
+    var nodes = Array.prototype.slice.call(document.querySelectorAll(".mermaid"));
+    var src = nodes.map(function (n) { return n.textContent; });
+
+    function palette() {
+      var light = Theme.current() === "light";
+      return {
+        background:        light ? "#ffffff" : "#121212",
+        primaryColor:      light ? "#f2f2ec" : "#1a1a1a",
+        primaryTextColor:  light ? "#161615" : "#e8e8e3",
+        primaryBorderColor:light ? "#c9c9c2" : "#2f2f2f",
+        secondaryColor:    light ? "#eef3e4" : "#17200d",
+        tertiaryColor:     light ? "#f7f7f4" : "#0f0f0f",
+        lineColor:         light ? "#7b7b74" : "#6a6a66",
+        textColor:         light ? "#161615" : "#e8e8e3",
+        clusterBkg:        light ? "#f7f7f4" : "#0f0f0f",
+        clusterBorder:     light ? "#d8d8d0" : "#2a2a2a",
+        fontFamily: '"JetBrains Mono", ui-monospace, monospace',
+        fontSize: "13px"
+      };
+    }
+
+    function render() {
+      mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: "base", themeVariables: palette(), flowchart: { htmlLabels: true, curve: "basis", padding: 12 } });
+      nodes.forEach(function (n, i) { n.removeAttribute("data-processed"); n.innerHTML = src[i]; });
+      mermaid.run({ nodes: nodes }).catch(function () {});
+    }
+
+    render();
+    window.addEventListener("themechange", render);
+  })();
+</script>
+</body>
+</html>

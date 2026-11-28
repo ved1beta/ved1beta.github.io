@@ -89,6 +89,17 @@ const PROJECTS = [
 
 const POSTS = [
   {
+    slug: "glm53-under-the-hood",
+    title: "Fine-tuning GLM-5.3: what\u2019s under the hood",
+    sub: "KDA, sparse attention, 288 experts and a 4-lane residual \u2014 and the four places they break the training stack",
+    date: "2026-10-01",
+    read: "11 min",
+    tags: ["glm-5.3", "axolotl", "moe"],
+    source: "Axolotl Engineering",
+    canonical: null, // TODO: Axolotl blog URL once live
+    featured: true,
+  },
+  {
     slug: "nanospec",
     title: "Nanospec: a spec decoding engine in under 3k lines",
     sub: "Paged KV, continuous batching, CUDA graphs, EAGLE-3 trees \u2014 and why bf16 ties are the real enemy of bit-exact tests",
