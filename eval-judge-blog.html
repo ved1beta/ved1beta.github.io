@@ -137,7 +137,7 @@
 
     <p class="lede">An eval is only useful if its number moves when the thing it measures changes. I spent a week checking whether that holds for one real eval, and mostly it didn&rsquo;t, for reasons that apply to most LLM-judged evals.</p>
 
-    <p>The eval is <code>hermes-compression-eval</code>, which was built for the Hermes agent (hermes-agent PR #15179) to test how well it compresses long sessions. It follows Factory&rsquo;s probe-based method. It&rsquo;s a well-built harness. But when the compressor quietly broke during my runs, the eval scored it 4.00 against 4.33 for a working one, in one run each, a gap too small for the eval to flag.</p>
+    <p>The eval is <code>hermes-compression-eval</code>, which was built for the Hermes agent (hermes-agent PR #15179) to test how well it compresses long sessions. It follows <a href="https://factory.com/news/evaluating-compression">Factory&rsquo;s probe-based method</a>. It&rsquo;s a well-built harness. But when the compressor quietly broke during my runs, the eval scored it 4.00 against 4.33 for a working one, in one run each, a gap too small for the eval to flag.</p>
 
     <p>This post is about why, and what it took to build a version of the eval that can see compression loss. Everything ran on a laptop with local models, at $0.</p>
 
@@ -259,7 +259,7 @@
 
     <ul>
       <li>Code, fixes and fixtures: <a href="https://github.com/ved1beta/hermes-compression-eval/tree/judge-calibration">ved1beta/hermes-compression-eval@judge-calibration</a></li>
-      <li><code>hermes-compression-eval</code> and Factory&rsquo;s <em>Evaluating Compression</em> <span class="todo">[links]</span></li>
+      <li>Factory&rsquo;s <a href="https://factory.com/news/evaluating-compression">Evaluating Compression</a>, the probe-based method the eval follows</li>
     </ul>
 
     <p>Thanks to the Nous Research team for open-sourcing the harness. Being able to read and run an eval end to end is what made any of this possible.</p>
