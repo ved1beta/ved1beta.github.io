@@ -121,12 +121,12 @@
   <article>
     <div class="meta">
       <span>2026-12-07</span><span class="dot">·</span>
-      <span>9 min read</span><span class="dot">·</span>
+      <span>10 min read</span><span class="dot">·</span>
       <span class="tag-row"><span class="tag">inference</span><span class="tag">moe</span><span class="tag">sglang</span><span class="tag">vllm</span></span>
     </div>
 
     <h1 class="title">Serving Qwen4-35B-A3B on one H200 with SGLang and vLLM</h1>
-    <div class="dek">A step-by-step walk through serving a new hybrid MoE, measuring it, and making it faster: 6 to 10 requests per second on vLLM, $0.79 to $0.47 per million output tokens.</div>
+    <div class="dek">What makes this hybrid MoE different to serve, how vLLM and SGLang handle it out of the box, and the changes that took vLLM from 6 to 10 requests per second.</div>
     <div class="author-card">
       <img src="assets/headshot.jpeg" alt="Ved" />
       <div class="info">
@@ -135,14 +135,19 @@
       </div>
     </div>
 
-<p class="lede">This is a step-by-step walk through serving a new MoE model on one GPU, measuring it, and making it faster. Each step
-says what I did, what I expected, what I measured, and why it came out that way.</p>
-<p>The model is Qwen4-35B-A3B, released 3 December 2026. The results:</p>
+<p class="lede">Qwen4-35B-A3B came out on 3 December. I wanted to know how fast and how cheaply I could serve it on a single H200,
+using the two engines most people would reach for: SGLang and vLLM. I gave myself a small Modal budget and a few
+rules:
+- Change one thing at a time.
+- Write down what I expect before each run.
+- Don't accept a speedup that costs accuracy.</p>
+<p>Here's where it ended up. The latency limits are 95th-percentile time to first token (TTFT) under 1 s and
+95th-percentile time per output token (TPOT) under 50 ms.</p>
 <div class="tbl-wrap"><table class="tbl">
 <thead>
 <tr>
 <th>Engine</th>
-<th>Defaults</th>
+<th>Out of the box</th>
 <th>After tuning</th>
 <th>Cost per million output tokens</th>
 </tr>
@@ -162,221 +167,179 @@ says what I did, what I expected, what I measured, and why it came out that way.
 </tr>
 </tbody>
 </table></div>
-<p>These are on one H200 at $4.99/h, with p95 time to first token (TTFT) ≤ 1 s and p95 time per output token (TPOT)
-≤ 50 ms. The whole project cost about $45 of GPU time. All code, configs and raw results: <a href="https://github.com/ved1beta/qwen4-serve">ved1beta/qwen4-serve</a>.</p>
-<h2>Step 1: Understand the model</h2>
-<p>Before running anything, write down where the bytes go. The numbers that matter for serving:</p>
-<ul>
-<li>35B MoE parameters, about 3B active per token: 256 experts, 8 routed plus 1 shared.</li>
-<li>40 layers in a repeating pattern: 3 Gated DeltaNet layers, then 1 sparse attention layer.</li>
-<li>Gated DeltaNet is linear attention. Instead of a KV cache that grows with the sequence, each layer keeps a fixed-size
-    recurrent state per request.</li>
-<li>The sparse attention layers keep a normal KV cache, but each query reads only 2,048 selected tokens.</li>
-<li>A 20B n-gram embedding table. It stays in host RAM; only the rows a step needs are fetched.</li>
-<li>A 1-layer MTP head for speculative decoding.</li>
-</ul>
-<p>Two things already stand out:
-- 30 of the 40 layers carry a recurrent state, so per-request memory is mostly state, not KV.
-- Decode reads the expert weights every step. With 256 experts and a big batch, almost every expert is hit every step.</p>
-<h2>Step 2: Pick the GPU</h2>
-<p>I used the FP8 checkpoint (60 GB) for serving and the BF16 checkpoint (114 GB) as the quality reference.</p>
-<ul>
-<li><strong>H100 (80 GB):</strong> BF16 needs about 73 GB on the GPU even with the n-gram table in host RAM, which leaves no room for
-  cache.</li>
-<li><strong>H200 (141 GB):</strong> BF16 fits for the reference run. With FP8 it leaves about 80 GB for cache and state.</li>
-</ul>
-<p>So: one H200 on Modal, both engines from their official day-0 images, pinned by digest.</p>
-<h2>Step 3: Build the harness</h2>
-<p>The harness lives in <code>modal_app.py</code> and <code>bench/</code>. It does four things.</p>
-<ol>
-<li><strong>Starts the server and records what it picked:</strong> versions, attention backend, MoE kernel, and CUDA graph sizes.
-   Engines often fall back to slower kernels without an error, so every run saves the relevant startup log lines.</li>
-<li><strong>Runs the quality gate:</strong> all 1,319 GSM8K questions, plus a 32k-token needle-in-a-haystack test. A config fails
-   if GSM8K drops more than 1 point below the BF16 reference (95.75%).</li>
-<li><strong>Runs the load test:</strong></li>
-<li>Requests arrive at random (a Poisson process) at a fixed rate.</li>
-<li>90% of prompts are about 1k tokens and 10% about 16k, cut from real ShareGPT conversations. Every request
-     produces 300 output tokens.</li>
-<li>The warm-up is thrown away, and only the steady-state window is measured.</li>
-<li><strong>Profiles:</strong> single-prompt prefill timings, the stall a prefill causes in running decodes, and kernel traces.</li>
-</ol>
-<p>Every config goes in <code>configs.py</code> with its flags and its hypothesis, written before the run. The result is filled in
-after.</p>
-<p>There are two kinds of load runs:
-- <strong>Screen:</strong> 60 s per rate, one seed. Cheap, used to compare configs.
-- <strong>Final:</strong> 300 s per rate, two seeds, report the worse one. Only finals count for the headline.</p>
-<p>The headline is the highest request rate that meets both latency limits, and the cost per million output tokens at
-that rate:</p>
-<pre><code>$/M = ($4.99 / 3,600 s) / (output tokens per s) × 1,000,000
-</code></pre>
-<h2>Step 4: Get a baseline</h2>
-<p>Both engines with default flags, FP8 checkpoint. Both pass the quality gate. In the finals both meet the latency
-limits at 6 req/s and fail at 8:</p>
-<div class="tbl-wrap"><table class="tbl">
-<thead>
-<tr>
-<th>Engine</th>
-<th>6 req/s (TTFT / TPOT)</th>
-<th>8 req/s</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>vLLM</td>
-<td>0.58 s / 37 ms</td>
-<td>0.87 s / 80 ms (fails)</td>
-</tr>
-<tr>
-<td>SGLang</td>
-<td>0.69 s / 36 ms</td>
-<td>6.5 s / 56 ms (fails)</td>
-</tr>
-</tbody>
-</table></div>
-<p>At 6 req/s the GPU produces 1,753 output tokens/s, which is $0.79 per million output tokens.</p>
-<p>The two engines fail differently: vLLM on TPOT (decode slows down), SGLang on TTFT (requests wait in a queue). They
-have different bottlenecks, so the next steps differ.</p>
-<h2>Step 5: Use real text, not random tokens</h2>
-<p>My first baseline used random-token prompts, as many benchmark tools do. When I profiled decode, the MoE layers ran
-noticeably faster than the memory bandwidth math said they should.</p>
-<p>The reason is routing. Random tokens send most of the batch to the same few experts, so each step reads fewer expert
-weights than it would on real text. On real ShareGPT text, MoE time per step at batch 192 went from 5.87 ms to 7.53 ms.
-Decode had looked about 20% faster than it really is.</p>
-<p>I re-ran every baseline on real text. Everything below uses real text.</p>
-<h2>Step 6: Fix SGLang's concurrency cap (state memory)</h2>
-<p>SGLang's startup log said it would run at most 125 requests at once, while its KV cache was only 15% used. So the
-limit was not the KV cache.</p>
-<p>The arithmetic:
-- Each request's DeltaNet state is 30 layers of FP32 matrices, about 63 MB.
-- SGLang keeps 5 state slots per request (extra slots back its prefix cache).
-- The state pool is 36.7 GiB. 36.7 GiB / (5 × 63 MB) ≈ 125.</p>
-<p>The fix is to store the state in BF16 instead of FP32:</p>
+<p>The whole thing cost about $45 of GPU time. The code, every config, and all the raw results are on GitHub at
+<a href="https://github.com/ved1beta/qwen4-serve">ved1beta/qwen4-serve</a>.</p>
+<p>This post walks through what makes this model different, what the two engines do with it out of the box, and which
+changes actually helped (and a couple that didn't).</p>
+<h2>How Qwen4 is different</h2>
+<p>On paper it's a 35B mixture-of-experts model with about 3B parameters active per token: 256 experts, each token
+routed to 8 of them plus a shared one. That part is familiar. What makes it interesting to serve is everything
+around it.</p>
+<p><strong>Most of its layers have no KV cache.</strong> The 40 layers come in a repeating pattern: three Gated DeltaNet layers, then
+one attention layer.
+- Gated DeltaNet is a form of linear attention. Instead of a KV cache that grows with the conversation, each layer
+  keeps a fixed-size recurrent state per request.
+- So 30 of the 40 layers hold a state of the same size whether your prompt is 100 tokens or 100,000.</p>
+<p><strong>The attention layers are sparse.</strong> The 10 attention layers do keep a normal KV cache, but each query reads only
+2,048 tokens, which a small indexer picks out of the whole context. Long contexts stay cheap.</p>
+<p><strong>It has a 20B-parameter n-gram embedding table.</strong> It lives in CPU memory, and only the rows a step needs are copied
+over.</p>
+<p><strong>It ships its own draft head.</strong> One extra layer (MTP) is trained to predict the next few tokens, so you get
+speculative decoding without a separate draft model.</p>
+<p>My first rough calculation was about memory:
+- A request's DeltaNet state is around 63 MB in FP32.
+- Decoding reads almost every expert's weights on every step, because with a big batch and 256 experts nearly all of
+  them get picked by someone.</p>
+<p>Both of those turned out to matter.</p>
+<p><strong>Hardware.</strong> I served the FP8 checkpoint (60 GB) on one H200 (141 GB). I also needed the BF16 checkpoint (114 GB) as
+a quality reference, and that doesn't leave room for any cache on an 80 GB card, so H200 it was.</p>
+<h2>How I measured</h2>
+<p>A few things about the setup are worth knowing before the numbers.</p>
+<p><strong>The quality gate.</strong> Every config had to pass two checks:
+- The full GSM8K maths test (1,319 questions), within 1 point of the BF16 model's 95.75%.
+- A "needle in a haystack" test at 32k tokens.</p>
+<p>Every config in this post passed both.</p>
+<p><strong>The load.</strong> Requests arrive at random times at a fixed average rate.
+- 90% of prompts are about 1k tokens and 10% are about 16k, cut from real ShareGPT conversations.
+- Each request generates 300 tokens.
+- The headline is the highest rate that stays inside both latency limits, and the cost per million output tokens at
+  that rate. That's just the H200's $4.99/h divided by the output tokens per second.</p>
+<p><strong>Two kinds of runs.</strong> I compared configs with quick 60-second runs, then confirmed the winners with 300-second runs
+on two different random seeds, keeping the worse one. Only the long runs count for the table above. As you'll see
+near the end, that rule earned its keep.</p>
+<p><strong>Real text, not random tokens.</strong> My first runs used random-token prompts, as many benchmark tools do, and decode
+looked suspiciously fast.
+- It turns out random tokens send most of the batch to the same few experts, so each step reads fewer expert weights.
+- On real text, the MoE layers at batch 192 took 7.53 ms per step instead of 5.87 ms.
+- I re-ran everything on real ShareGPT text, and all the numbers here are from that.</p>
+<h2>The vLLM baseline</h2>
+<p>Out of the box, vLLM served the model correctly and passed the quality gate.
+- <strong>At 6 req/s</strong> it was comfortable: TTFT 0.58 s, TPOT 37 ms.
+- <strong>At 8 req/s</strong> TPOT jumped to 80 ms, well over the limit.</p>
+<p>The fact that TPOT failed first (and not TTFT) was the first clue. Requests weren't waiting in a queue; the ones
+already running were slowing down. Something was making decode steps slow under load.</p>
+<h2>The SGLang baseline</h2>
+<p>SGLang also served correctly and passed the quality gate.
+- <strong>At 6 req/s:</strong> TTFT 0.69 s, TPOT 36 ms.
+- <strong>At 8 req/s:</strong> it failed the other way. TTFT shot up to 6.5 s, while TPOT was a more reasonable 56 ms.</p>
+<p>A TTFT that large means requests sitting in a queue, waiting to be let in. And SGLang's startup log said exactly why:
+it would run at most 125 requests at a time.</p>
+<p>So, same starting point (6 req/s) but two different problems. vLLM's running requests were slow, and SGLang wasn't
+letting enough of them in.</p>
+<h2>What worked on SGLang</h2>
+<h3>Storing the DeltaNet state in BF16</h3>
+<p>The 125-request cap had nothing to do with the KV cache, which was only 15% used. It came from the DeltaNet state:
+- Each request's state is about 63 MB in FP32, and SGLang keeps 5 state slots per request (the extras support its
+  prefix cache).
+- The state pool is 36.7 GiB, and 36.7 GiB / (5 × 63 MB) works out to about 125.</p>
+<p>The fix is one flag:</p>
 <pre><code>--mamba-ssm-dtype bfloat16
 </code></pre>
-<p>This halves the state, so the cap rises to 244. GSM8K was 96.21%, so quality held. It also halves the bytes the decode
-step spends on state.</p>
-<p>Lesson: on hybrid models, count the state bytes before the KV bytes.</p>
-<h2>Step 7: Fix vLLM's prefill steps (CUDA graphs)</h2>
-<p>vLLM was failing on TPOT. A long prompt being prefilled slows down every request that is decoding at the same time,
-so I measured that stall directly: inject one 2k-token prompt into 64 decoding requests. They lost 98 ms.</p>
-<p>The kernel trace explained it. A 2k-token prefill did 52 ms of GPU work spread over 122 ms, so the GPU was busy only
-41% of the time. The rest was the CPU launching kernels one by one.</p>
-<p>vLLM records CUDA graphs (pre-recorded kernel sequences, launched in one call) only for steps of up to 512 tokens by
-default. Any step that carries a prefill chunk is bigger than that, so it runs eagerly: about 2,640 separate kernel
-launches at about 40 µs each, roughly 100 ms of overhead per step.</p>
-<p>My first attempt was wrong. I made prefill chunks smaller (2,048 tokens instead of 8,192), expecting shorter stalls.
-It got worse: 4 times as many chunks, each still paying the 100 ms floor.</p>
+<p>That halves the state, so the cap goes to 244, and GSM8K came out at 96.21%, so no quality was lost. It also halves the
+memory each decode step spends reading and writing state.</p>
+<p>If you take one thing from this post for hybrid models: count the state bytes before you count the KV bytes.</p>
+<h3>Reading the KV cache in place</h3>
+<p>With more requests running, I profiled SGLang's decode step. At batch 192, the sparse attention took 4.86 ms per step.
+vLLM's took 1.77 ms on the same GPU and model, so something was off.</p>
+<p>Reading the source explained it. On Hopper GPUs, SGLang's sparse attention did this:
+1. Copy the 2,048 selected keys and values for each request out of the cache into a scratch buffer (one read, one
+   write).
+2. Run FlashAttention over the copy (a second read).</p>
+<p>That's three passes over the data when one would do.</p>
+<p>The fix needed no new kernel, about 30 lines:
+- Look up where each selected token lives in the cache (the copy already does this lookup).
+- Hand that list to FlashAttention 3 as a page table with one token per page, so it reads the rows where they are.</p>
+<p>The results:
+- Attention went from 4.86 to 1.71 ms per step.
+- The whole decode step at batch 192 went from 24.16 to 21.35 ms, about 12% faster.
+- GSM8K and the needle test stayed put.</p>
+<h3>Getting the fast prefill kernel back</h3>
+<p>There was one more surprise hiding behind the BF16 state change. With BF16 state, SGLang quietly switched its DeltaNet
+prefill kernel from FlashInfer to a slower Triton one, and nothing in the log said so. I only noticed in a kernel
+trace.</p>
+<p>Allowing the FlashInfer kernel with BF16 state took that part of the prefill from 18.5 to 8.4 ms per 8k-token prompt.</p>
+<p>Together, these three changes take SGLang from 6 to 7 req/s.</p>
+<p>That's a real gain but a modest one, and the reason is prefill. SGLang takes about 246 ms to prefill an 8k-token
+prompt against vLLM's 187 ms, and the GPU is busy only about 70% of that time. That's where I'd look next.</p>
+<h2>What worked on vLLM</h2>
+<h3>Using CUDA graphs for prefill steps</h3>
+<p>vLLM was failing on TPOT, so I measured how much one prefill slows everyone else down. I added a single 2k-token prompt
+while 64 requests were decoding, and those 64 lost 98 ms.</p>
+<p>The kernel trace showed why. That 2k-token prefill did 52 ms of GPU work spread over 122 ms, so the GPU sat idle more
+than half the time while the CPU launched kernels one at a time.</p>
+<p>vLLM normally records CUDA graphs (a whole sequence of kernels replayed in one launch), but by default only for steps
+up to 512 tokens. Any step that includes part of a prompt is bigger than that, so it runs without graphs:
+- about 2,640 separate kernel launches,
+- at roughly 40 µs each,
+- so about 100 ms of overhead, whatever the work.</p>
+<p><strong>My first idea was wrong.</strong> I tried smaller prefill chunks, figuring each stall would be shorter. It got worse: four
+times as many chunks, each still paying that 100 ms.</p>
 <p>The real fix is to record graphs for bigger steps:</p>
 <pre><code>--compilation-config '{"max_cudagraph_capture_size": 8192}'
 </code></pre>
 <ul>
-<li>2k-token TTFT: 104 → 58 ms.</li>
-<li>Stall inflicted on 64 decoding requests: 98 → 38 ms.</li>
-<li>The cost: 5 GiB more GPU memory for graphs, and startup goes from 120 s to 267 s.</li>
+<li>2k-token TTFT dropped from 104 to 58 ms.</li>
+<li>The stall on those 64 decoding requests dropped from 98 to 38 ms.</li>
+<li>The price: 5 GiB more GPU memory for the graphs, and startup going from 2 minutes to about 4.5.</li>
 </ul>
-<p>I then added BF16 state on vLLM as well (<code>--mamba-ssm-cache-dtype bfloat16</code>). On its own it did nothing, because the
-eager steps hid it. On top of the graph fix it cut p95 TPOT at 10 req/s from 34.6 to 31.4 ms. That is the reason for
-changing one thing at a time: the same change can be worthless or useful depending on what else is fixed.</p>
-<h2>Step 8: Fix SGLang's decode attention (KV copy)</h2>
-<p>With the concurrency cap fixed, I profiled SGLang's decode step. At batch 192, attention took 4.86 ms per step.
-vLLM's took 1.77 ms on the same GPU and model.</p>
-<p>Reading the source showed why. On Hopper GPUs, SGLang's sparse attention did this every step:
-1. Copy the 2,048 selected K/V rows per request out of the paged cache into a scratch buffer: one read, one write.
-2. Run FlashAttention over the copy: a second read.</p>
-<p>That is three passes over the data where one would do. The fix needs no new kernel:
-- Look up the cache slot of each selected token (the copy already did this lookup).
-- Pass the list of slots to FlashAttention 3 as a page table with one token per page, so it reads the rows in place.</p>
-<p>It is about 30 lines (<code>serve/patches/sglang_qsa_sm90_inplace.py</code>).</p>
-<ul>
-<li>Attention: 4.86 → 1.71 ms per step.</li>
-<li>Whole decode step at batch 192: 24.16 → 21.35 ms (11.6% faster).</li>
-<li>GSM8K 95.60%, needle 20/20.</li>
-</ul>
-<p>Separately, a second fix in the same series: with BF16 state, SGLang quietly switched its DeltaNet prefill kernel
-from FlashInfer to a slower Triton kernel, with nothing in the log. Allowing FlashInfer with BF16 state cut that
-kernel from 18.5 to 8.4 ms per 8k prompt.</p>
-<h2>Step 9: Add speculative decoding (MTP)</h2>
-<p>Decode is limited by memory bandwidth: every step reads the weights no matter how few tokens it produces. So checking
-several guessed tokens in one step costs much less than running several steps.</p>
-<p>The model's MTP head guesses 2 tokens ahead. The main model then checks all 3 positions (the real next token plus 2
-guesses) in one pass, and keeps the guesses up to the first wrong one.</p>
-<p>The arithmetic, from the vLLM profile:
-- A decode step costs about 9.1 ms plus 0.065 ms per token in the batch.
-- With 64 requests and 2 guesses each, the step holds 192 tokens: about 22 ms, plus about 1 ms to make the guesses.
-- If each guess is right with probability p, a step gives 1 + p + p² tokens. At p = 0.8 that is 2.4 tokens.
-- So about 9.5 ms per token instead of 13.3.
-- The gain shrinks as the batch grows. Around 200 tokens per step, decode stops being bandwidth-limited.</p>
-<p>The vLLM flag:</p>
+<h3>BF16 state, again</h3>
+<p>I tried the same BF16 state trick on vLLM (<code>--mamba-ssm-cache-dtype bfloat16</code>). On its own it did nothing at all,
+because the slow prefill steps were hiding it. On top of the CUDA graph fix, it cut TPOT at 10 req/s from 34.6 to
+31.4 ms.</p>
+<p>That's a nice example of why I changed one thing at a time: the same change can look useless or useful depending on
+what's already fixed.</p>
+<h3>Speculative decoding with the built-in draft head</h3>
+<p>Decoding is limited by memory bandwidth: every step reads the weights no matter how few tokens it produces. So
+checking a few guessed tokens in one step costs much less than running a few steps.</p>
+<p>The model's MTP head guesses 2 tokens ahead. The main model then checks all three positions (the real next token plus
+the two guesses) in a single pass, and keeps the guesses up to the first wrong one.</p>
+<p>Some quick maths from my profile:
+- A decode step costs about 9.1 ms, plus 0.065 ms for every token in the batch.
+- With 64 requests each checking 3 tokens, that's 192 tokens: about 22 ms, plus around 1 ms to make the guesses.
+- If each guess is right about 80% of the time, a step yields 1 + 0.8 + 0.8² ≈ 2.4 tokens.
+- That's around 9.5 ms per token instead of 13.3.</p>
+<p>In practice, steps produced 2.26 tokens on average, and TPOT dropped by about a third at every request rate:</p>
 <pre><code>--speculative-config '{"method": "mtp", "num_speculative_tokens": 2}'
 </code></pre>
-<p>On vLLM it worked: 2.26 tokens per step on average, and p95 TPOT dropped 31–36% at every rate. Quality held.</p>
-<p>On SGLang it did not raise the best rate:
-- Turning it on silently lowers the running-request cap to 48 (one line in the log). Requests queued, and TTFT went
-  to 2.3 s at 8 req/s. Setting <code>--max-running-requests 144</code> fixed that.
-- Even then, SGLang's limit is TTFT, which is set by prefill. Bigger verify steps slow the prefill that runs
-  alongside them: at 10 req/s TTFT went from 0.96 to 1.40 s.
-- On SGLang, speculative decoding helps latency at low load, not throughput at the limit.</p>
-<h2>Step 10: Run the finals</h2>
-<p>The 60 s screens said vLLM's defaults pass at 8 req/s. The 300 s finals said p95 TPOT is 62–80 ms there, a clear
-fail. The medians barely moved; only the 95th percentile did.</p>
-<p>The cause is the length mix:
-- 10% of requests are 16k-token prompts, but they make up 64% of all prompt tokens.
-- The number of long prompts in a 10-second window varies at random. At 8 req/s, about 6% of windows hold 13 or more
-  of them, which is about 4.4 s of extra prefill landing in 10 s.
-- A 60 s run contains about 6 such windows and a 300 s run about 30. The 95th percentile comes from those bursts, and
-  a short run often misses them.</p>
-<p>One final was interrupted when Modal preempted the machine, and it re-ran in a fresh container. Every p95 came out
-within 1–4 ms of the first attempt. So the variation comes from the random workload, not from the server.</p>
-<p>Short screens still ranked the configs correctly; they just put every limit too high. Use short runs to compare and
-long runs to report.</p>
-<p>Final results:</p>
-<div class="tbl-wrap"><table class="tbl">
-<thead>
-<tr>
-<th>Config</th>
-<th>Best passing rate</th>
-<th>TTFT / TPOT at that rate</th>
-<th>$/M output tokens</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>vLLM defaults</td>
-<td>6 req/s</td>
-<td>0.58 s / 37 ms</td>
-<td>$0.79</td>
-</tr>
-<tr>
-<td>vLLM: graphs + BF16 state + MTP</td>
-<td>10 req/s</td>
-<td>0.90 s / 26 ms</td>
-<td>$0.47</td>
-</tr>
-<tr>
-<td>SGLang defaults</td>
-<td>6 req/s</td>
-<td>0.69 s / 36 ms</td>
-<td>$0.79</td>
-</tr>
-<tr>
-<td>SGLang: BF16 state + in-place decode + prefill fix</td>
-<td>7 req/s</td>
-<td>0.87 s / 37 ms</td>
-<td>$0.67</td>
-</tr>
-</tbody>
-</table></div>
-<h2>Summary</h2>
-<p>If you serve this model tomorrow:
-- <strong>On vLLM:</strong> raise <code>max_cudagraph_capture_size</code>, use BF16 SSM state, and turn on MTP with 2 draft tokens.
+<p>Together, these three changes take vLLM from 6 to 10 req/s, and the cost from $0.79 to $0.47 per million output
+tokens.</p>
+<h2>What didn't work</h2>
+<p><strong>Speculative decoding on SGLang.</strong> The same idea didn't pay off on SGLang, for two reasons.
+- Turning it on quietly drops SGLang's running-request cap to 48 (it's one line in the startup log). At 8 req/s
+  requests queued, and TTFT hit 2.3 s. Setting <code>--max-running-requests 144</code> fixed that part.
+- Even then, SGLang's limit is TTFT, which depends on how fast it prefills. The bigger verify steps slow down the
+  prefill running alongside them: at 10 req/s, TTFT went from 0.96 to 1.40 s.</p>
+<p>So on SGLang it makes individual requests faster at light load, but it doesn't raise the maximum rate.</p>
+<p><strong>Smaller prefill chunks on vLLM.</strong> Covered above: four times the chunks, each paying the same fixed cost.</p>
+<h2>The short runs fooled me</h2>
+<p>The quick 60-second runs said vLLM's defaults could handle 8 req/s. The 300-second runs said no: TPOT was 62–80 ms
+there. The typical (median) request looked about the same in both; only the slowest 5% got worse.</p>
+<p>The culprit is the mix of prompt lengths:
+- Only 10% of requests are long 16k-token prompts, but they make up 64% of all the prompt tokens.
+- They arrive at random, so sometimes they bunch up. At 8 req/s, about 6% of 10-second windows contain 13 or more of
+  them.
+- That's roughly 4.4 seconds of extra prefill work landing in 10 seconds, and every request decoding at that moment
+  slows down.</p>
+<p>A 60-second run contains about 6 of those windows, and a 300-second run about 30. The slowest 5% comes from those
+bunches, so a short run can easily miss them.</p>
+<p>Here's the reassuring part. One of my long runs was interrupted when the cloud machine got reclaimed, and it ran again
+from scratch on a fresh one. Every 95th-percentile number came back within 1–4 ms. So the variation comes from the
+random arrivals, not from the server being flaky.</p>
+<p>The short runs still ranked every config correctly; they were just optimistic about where the limit was. My takeaway:
+use short runs to compare, and long runs to report.</p>
+<h2>Takeaways</h2>
+<p>If you're serving this model:
+- <strong>On vLLM:</strong> raise <code>max_cudagraph_capture_size</code>, store the DeltaNet state in BF16, and turn on MTP with 2 draft
+  tokens.
 - <strong>On SGLang:</strong>
-  - Use BF16 SSM state, and check the log for which DeltaNet prefill kernel it picked.
+  - Store the state in BF16, and check the log for which DeltaNet prefill kernel it picked.
   - If you turn on MTP, set <code>--max-running-requests</code> yourself.
-- <strong>Test with real text.</strong> Random tokens make MoE decode look faster than it is.
-- <strong>Run load tests long enough</strong> to catch bursts of long prompts.
-- <strong>Write the expected result down before each run.</strong> Two of my guesses were wrong, and the written prediction is
-  what made that obvious.</p>
-<p>Code, configs with their hypotheses, raw results, and the full explanation with all the arithmetic: <a href="https://github.com/ved1beta/qwen4-serve">ved1beta/qwen4-serve</a>.</p>
+- <strong>Benchmark with real text.</strong> Random tokens make MoE models look faster than they are.
+- <strong>Run your load tests long enough</strong> to catch bursts of long prompts.</p>
+<p>And one habit I'd keep for any project like this: write down what you expect before each run. Two of my guesses were
+wrong, and having the prediction on paper is what made that obvious instead of something I'd explain away.</p>
+<p>Everything (code, configs with their written predictions, raw results, and a longer explainer with all the arithmetic)
+is at <a href="https://github.com/ved1beta/qwen4-serve">ved1beta/qwen4-serve</a>.</p>
 
     <div class="endnote">
       <div>— ved · december 2026 · <a href="/">back to portfolio</a></div>
